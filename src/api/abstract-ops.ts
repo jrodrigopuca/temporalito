@@ -29,7 +29,7 @@ export function toIntegral(value: unknown): number {
 }
 
 /** ToPrimitive with hint "string", requiring a string result. */
-function toPrimitiveString(value: unknown): string {
+export function toPrimitiveString(value: unknown): string {
   let primitive = value;
   if (isObject(value)) {
     const exotic = value[Symbol.toPrimitive];
@@ -169,14 +169,29 @@ const UNIT_PRECISION: Readonly<Partial<Record<Unit, Precision>>> = {
   minute: 'minute', second: 0, millisecond: 3, microsecond: 6, nanosecond: 9,
 };
 
+interface SecondsOptions {
+  readonly digits: number | 'auto';
+  readonly mode: RoundingMode;
+  readonly unit: Unit | 'auto' | undefined;
+}
+
 /** The options of toString() about seconds, in the order in which the spec reads them */
-export function getSecondsPrecision(options: Record<PropertyKey, unknown>): { precision: Precision; mode: RoundingMode } {
+export function readSecondsOptions(options: Record<PropertyKey, unknown>): SecondsOptions {
   const digits = getFractionalDigits(options);
   const mode = getRoundingMode(options, 'trunc');
-  const unit = checkUnit(getUnitOption(options, 'smallestUnit'), 'time');
-  const precision = unit === undefined ? digits : UNIT_PRECISION[unit];
-  if (precision === undefined) throw new RangeError(`smallestUnit not allowed here: ${unit}`);
-  return { precision, mode };
+  return { digits, mode, unit: getUnitOption(options, 'smallestUnit') };
+}
+
+export function toPrecision({ digits, unit }: SecondsOptions): Precision {
+  const checked = checkUnit(unit, 'time');
+  const precision = checked === undefined ? digits : UNIT_PRECISION[checked];
+  if (precision === undefined) throw new RangeError(`smallestUnit not allowed here: ${checked}`);
+  return precision;
+}
+
+export function getSecondsPrecision(options: Record<PropertyKey, unknown>): { precision: Precision; mode: RoundingMode } {
+  const seconds = readSecondsOptions(options);
+  return { precision: toPrecision(seconds), mode: seconds.mode };
 }
 
 export function canonicalizeCalendar(id: string): string {

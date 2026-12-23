@@ -43,8 +43,8 @@ export function getRelativeTo(options: Record<PropertyKey, unknown>): ISODate | 
   }
   if (typeof value !== 'string') throw new TypeError('relativeTo must be a string or an object');
   const parsed = parseDateTime(value);
-  if (!parsed || (parsed.utc && !parsed.hasZone)) throw new RangeError(`Invalid relativeTo: ${value}`);
-  if (parsed.hasZone) unsupportedZone();
+  if (!parsed || (parsed.utc && parsed.zone === undefined)) throw new RangeError(`Invalid relativeTo: ${value}`);
+  if (parsed.zone !== undefined) unsupportedZone();
   canonicalizeCalendar(parsed.calendar ?? 'iso8601');
   if (!isWithinLimits(parsed.date)) throw new RangeError('relativeTo is out of range');
   return parsed.date;

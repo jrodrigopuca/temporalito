@@ -2,7 +2,7 @@
 
 A spec-faithful polyfill for the JavaScript [Temporal API](https://tc39.es/proposal-temporal/docs/), designed for libraries.
 
-> **Early development, not on npm yet.** Only `Temporal.PlainDate`, `PlainTime`, `PlainDateTime` and `Duration` exist, with the ISO 8601 calendar.
+> **Early development, not on npm yet.** Only `Temporal.Instant`, `PlainDate`, `PlainTime`, `PlainDateTime` and `Duration` exist, with the ISO 8601 calendar.
 
 ```js
 import { Temporal } from 'temporalito'
@@ -43,9 +43,9 @@ An environment without native Temporal then fails at startup with an explicit er
 
 | Area | State |
 |---|---|
-| `PlainDate`, `PlainTime`, `PlainDateTime` | done, except `toLocaleString` and conversions to pending types |
+| `Instant`, `PlainDate`, `PlainTime`, `PlainDateTime` | done, except `toLocaleString` and conversions to pending types |
 | `Duration` | done, except `relativeTo` with a time zone, which throws |
-| `Instant`, `ZonedDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Now` | pending |
+| `ZonedDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Now` | pending |
 | Non-ISO calendars | pending |
 
 ## Development
@@ -58,6 +58,7 @@ npm run build          # required before any of the tests
 npm test               # unit tests and parity with native Temporal
 npm run test:bundlers  # the condition in Vite, webpack and esbuild
 npm run test262        # official conformance suite, downloaded on first run
+npm run bench          # speed of the time zone calculations
 ```
 
 `src/core` is pure date arithmetic, `src/api` the spec-facing classes, and `src/index.ts` and `src/native.ts` the entries. Dependencies only point from entries to API to core.

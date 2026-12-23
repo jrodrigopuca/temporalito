@@ -44,7 +44,8 @@
     "build": "npm run clean && tsc",
     "test": "node --test test/*.test.mjs",
     "test:bundlers": "node --test test/bundlers.mjs",
-    "test262": "node scripts/test262.mjs"
+    "test262": "node scripts/test262.mjs",
+    "bench": "node scripts/bench-timezones.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

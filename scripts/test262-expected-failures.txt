@@ -1,5 +1,5 @@
 # These tests need parts of Temporal that do not exist here yet: other classes
-# (ZonedDateTime, PlainMonthDay, PlainYearMonth, Instant) or relativeTo with a time zone.
+# (ZonedDateTime, PlainMonthDay, PlainYearMonth) or relativeTo with a time zone.
 Duration/compare/blank-duration.js
 Duration/compare/calendar-temporal-object.js
 Duration/compare/exhaustive.js
@@ -68,6 +68,12 @@ Duration/prototype/total/throws-if-target-nanoseconds-outside-valid-limits.js
 Duration/prototype/total/unit-plurals-accepted-string.js
 Duration/prototype/total/unit-plurals-accepted.js
 Duration/prototype/total/zero-duration.js
+Instant/compare/argument-zoneddatetime.js
+Instant/from/argument-zoneddatetime.js
+Instant/prototype/equals/argument-zoneddatetime.js
+Instant/prototype/since/argument-zoneddatetime.js
+Instant/prototype/toString/smallestunit-plurals-accepted.js
+Instant/prototype/until/argument-zoneddatetime.js
 PlainDate/compare/argument-zoneddatetime-slots.js
 PlainDate/compare/argument-zoneddatetime.js
 PlainDate/compare/calendar-temporal-object.js
@@ -97,7 +103,6 @@ PlainDateTime/from/overflow-invalid-string.js
 PlainDateTime/prototype/equals/argument-zoneddatetime-balance-negative-time-units.js
 PlainDateTime/prototype/equals/argument-zoneddatetime-negative-epochnanoseconds.js
 PlainDateTime/prototype/equals/calendar-temporal-object.js
-PlainDateTime/prototype/round/smallestunit-plurals-accepted.js
 PlainDateTime/prototype/since/argument-zoneddatetime-balance-negative-time-units.js
 PlainDateTime/prototype/since/argument-zoneddatetime-negative-epochnanoseconds.js
 PlainDateTime/prototype/since/calendar-temporal-object.js
@@ -115,7 +120,6 @@ PlainTime/from/argument-zoneddatetime-negative-epochnanoseconds.js
 PlainTime/from/order-of-operations.js
 PlainTime/prototype/equals/argument-zoneddatetime-balance-negative-time-units.js
 PlainTime/prototype/equals/argument-zoneddatetime-negative-epochnanoseconds.js
-PlainTime/prototype/round/smallestunit-plurals-accepted.js
 PlainTime/prototype/since/argument-zoneddatetime-balance-negative-time-units.js
 PlainTime/prototype/since/argument-zoneddatetime-negative-epochnanoseconds.js
 PlainTime/prototype/toString/smallestunit-plurals-accepted.js

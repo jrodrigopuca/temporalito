@@ -1,5 +1,6 @@
 /** A date and a time of day, with no time zone. */
 import type { InternalDuration } from './duration.js';
+import { MAX_EPOCH_NS } from './instant.js';
 import { addDays, addToDate, compareISODate, toEpochDays, type ISODate, type Overflow } from './iso.js';
 import { abs, compare } from './rounding.js';
 import { splitDays } from './time.js';
@@ -15,8 +16,6 @@ export interface ISODateTime {
 export function toEpochNs({ date, time }: ISODateTime): bigint {
   return BigInt(toEpochDays(date)) * NS_PER.day + time;
 }
-
-const MAX_EPOCH_NS = 8_640_000_000_000_000_000_000n;
 
 /** ISODateTimeWithinLimits: a day of slack on each side of the Instant range, exclusive. */
 export function checkDateTime(dateTime: ISODateTime): void {

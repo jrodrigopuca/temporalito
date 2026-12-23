@@ -53,6 +53,21 @@ export function roundToIncrement(value: bigint, increment: bigint, mode: Roundin
   return negative ? lower - increment : lower + increment;
 }
 
+/** Division rounding down, where BigInt's own rounds towards zero */
+export function floorDivide(value: bigint, divisor: bigint): bigint {
+  const quotient = value / divisor;
+  return value < 0n && value % divisor !== 0n ? quotient - 1n : quotient;
+}
+
+/** For exact times: "towards zero" means towards the past, also before 1970. */
+export function roundAsIfPositive(value: bigint, increment: bigint, mode: RoundingMode): bigint {
+  const steps = floorDivide(value, increment);
+  const remainder = value - steps * increment;
+  if (remainder === 0n) return value;
+  const up = roundsAwayFromZero(mode, false, compare(remainder * 2n, increment), steps % 2n === 0n);
+  return (up ? steps + 1n : steps) * increment;
+}
+
 /** The Number nearest to numerator / denominator, rounding once. */
 export function divideToNumber(numerator: bigint, denominator: bigint): number {
   if (numerator === 0n) return 0;

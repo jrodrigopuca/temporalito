@@ -70,9 +70,14 @@ export function roundTimeOfDay(ns: bigint, increment: number, unit: TimeUnit | '
 /** Number of decimals for the seconds, all the significant ones, or no seconds at all */
 export type Precision = number | 'auto' | 'minute';
 
+/** Length of the last digit shown, in nanoseconds */
+export function precisionStep(precision: Precision): bigint {
+  if (precision === 'auto') return 1n;
+  return precision === 'minute' ? NS_PER.minute : 10n ** BigInt(9 - precision);
+}
+
 export function roundToPrecision(ns: bigint, precision: Precision, mode: RoundingMode): bigint {
-  if (precision === 'auto') return ns;
-  return roundToIncrement(ns, precision === 'minute' ? NS_PER.minute : 10n ** BigInt(9 - precision), mode);
+  return roundToIncrement(ns, precisionStep(precision), mode);
 }
 
 export function formatTime(ns: bigint, precision: Precision): string {
