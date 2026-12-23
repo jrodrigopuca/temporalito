@@ -19,7 +19,7 @@ const SUFFIX = `(?:\\[!?(?<zone>${ZONE_ID})\\])?(?<annotations>(?:\\[!?[a-z_][a-
 const DATE_TIME = new RegExp(
   `^(?<year>${YEAR})(?:-(${MONTH})-(${DAY})|(${MONTH})(${DAY}))(?:[Tt ](?<time>${TIME})(?<offset>[Zz]|${OFFSET})?)?${SUFFIX}$`,
 );
-const YEAR_MONTH = new RegExp(`^(?<year>${YEAR})-?${MONTH}${SUFFIX}$`);
+const YEAR_MONTH = new RegExp(`^(?<year>${YEAR})-?(${MONTH})${SUFFIX}$`);
 const MONTH_DAY = new RegExp(`^(?:--)?(${MONTH})-?(${DAY})${SUFFIX}$`);
 const TIME_ONLY = new RegExp(`^(?<designator>[Tt]?)(?<whole>(?<time>${TIME})(?<offset>${OFFSET})?)${SUFFIX}$`);
 const WHOLE_OFFSET = new RegExp(`^${OFFSET}$`);
@@ -40,7 +40,7 @@ function readCalendar(annotations: string): string | undefined {
   let calendar: string | undefined;
   let count = 0;
   let critical = false;
-  for (const [, flag, key, value] of annotations.matchAll(/\[(!?)([^=]+)=([^\]]+)\]/g)) {
+  for (const { 1: flag, 2: key, 3: value } of annotations.matchAll(/\[(!?)([^=]+)=([^\]]+)\]/g)) {
     if (key === 'u-ca') {
       count++;
       calendar ??= value;
@@ -134,6 +134,24 @@ export function parsePlainTime(text: string): TimeFields {
   const { time } = parsePlain(text, 'PlainTime');
   if (!time) throw new RangeError(`Invalid Temporal.PlainTime string: ${text}`);
   return time;
+}
+
+/** Also takes a complete date, whose day is dropped. */
+export function parsePlainYearMonth(text: string): { year: number; month: number; calendar: string | undefined } {
+  const match = YEAR_MONTH.exec(text);
+  if (match && match[1] !== '-000000') {
+    return { year: Number(match[1]), month: Number(match[2]), calendar: readCalendar(groupsOf(match).annotations) };
+  }
+  const { date, calendar } = parsePlain(text, 'PlainYearMonth');
+  return { year: date.year, month: date.month, calendar };
+}
+
+/** Also takes a complete date, whose year is dropped. */
+export function parsePlainMonthDay(text: string): { month: number; day: number; calendar: string | undefined } {
+  const match = matchMonthDay(text);
+  if (match) return { month: Number(match[1]), day: Number(match[2]), calendar: readCalendar(groupsOf(match).annotations) };
+  const { date, calendar } = parsePlain(text, 'PlainMonthDay');
+  return { month: date.month, day: date.day, calendar };
 }
 
 /** The formats without a complete date: year-month, month-day and time */

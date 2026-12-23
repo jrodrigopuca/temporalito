@@ -56,7 +56,6 @@ function offsetSeconds(zone: string, epochSeconds: number): number {
   const text = formatterFor(zone).format(clamped * 1000);
   const match = /GMT(?:([+\-\u2212])(\d\d):(\d\d)(?::(\d\d))?)?$/.exec(text);
   if (!match) throw new Error(`temporalito: unexpected offset format from Intl: ${text}`);
-  // By index: iterating would be observable if someone patches Array.prototype
   if (match[1] === undefined) return 0;
   const total = Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0);
   return match[1] === '+' ? total : -total;

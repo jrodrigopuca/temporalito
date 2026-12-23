@@ -30,7 +30,7 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
+      "types": "./dist/implementation.d.ts",
       "temporal-native": "./dist/native.js",
       "default": "./dist/index.js"
     },
@@ -43,6 +43,7 @@
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc",
     "test": "node --test test/*.test.mjs",
+    "test:types": "tsc -p test/types",
     "test:bundlers": "node --test test/bundlers.mjs",
     "test262": "node scripts/test262.mjs",
     "bench": "node scripts/bench-timezones.mjs"

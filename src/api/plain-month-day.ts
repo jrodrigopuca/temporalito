@@ -1,0 +1,129 @@
+import { compareISODate, formatISODate, isValidISODate, isWithinLimits, type ISODate } from '../core/iso.js';
+import { parsePlainMonthDay } from '../core/parse.js';
+import { canonicalizeCalendar, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation } from './abstract-ops.js';
+import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, type ShowCalendar } from './calendar.js';
+import {
+  DATE_FIELDS, MONTH_DAY_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, monthDayFromFields, nameClass,
+  readFields, readSomeFields, type DateFields, type MonthDayGetters,
+} from './fields.js';
+import {
+  createPlainDate, type AssignmentOptions, type PlainDate, type PlainDateLike, type PlainDateToStringOptions,
+} from './plain-date.js';
+
+export type MonthDayArgument = PlainMonthDay | PlainDateLike | string;
+
+interface Slots {
+  /** Its year is 1972, unless the constructor was given another */
+  readonly date: ISODate;
+  readonly calendar: string;
+}
+
+// Assigned from inside the class, the only place that can see the private slots.
+let getSlots: (value: object) => Slots | undefined;
+export const plainMonthDaySlots = (value: object): Slots | undefined => getSlots(value);
+
+export function createPlainMonthDay({ year, month, day }: ISODate, calendar: string): PlainMonthDay {
+  return new PlainMonthDay(month, day, calendar, year);
+}
+
+/** ToTemporalMonthDay, without creating the object */
+function toMonthDay(item: unknown, options: unknown = undefined): Slots {
+  if (isObject(item)) {
+    const own = getSlots(item);
+    if (own) {
+      getOverflow(options);
+      return own;
+    }
+    const calendar = bagCalendar(item);
+    const fields = readFields(item, DATE_FIELDS);
+    return { date: monthDayFromFields(fields, getOverflow(options)), calendar };
+  }
+  if (typeof item !== 'string') throw new TypeError('Expected a string or an object');
+  const { month, day, calendar: annotation } = parsePlainMonthDay(item);
+  const calendar = canonicalizeCalendar(annotation ?? 'iso8601');
+  getOverflow(options);
+  return { date: { year: REFERENCE_YEAR, month, day }, calendar };
+}
+
+/** TemporalMonthDayToString: the reference year is only shown along with the calendar. */
+function format({ date, calendar }: Slots, show: ShowCalendar): string {
+  const text = formatISODate(date);
+  const withYear = show === 'always' || show === 'critical' || calendar !== 'iso8601';
+  return (withYear ? text : text.slice(-5)) + formatCalendar(calendar, show);
+}
+
+export interface PlainMonthDay extends MonthDayGetters {}
+
+// Optional parameters are written `x = undefined` so that `length` matches the spec.
+export class PlainMonthDay {
+  readonly #slots: Slots;
+
+  static {
+    getSlots = (value) => (#slots in value ? value.#slots : undefined);
+    nameClass(this, 'PlainMonthDay');
+    defineGetters(this.prototype, MONTH_DAY_GETTERS, (self) => (self as PlainMonthDay).#slots.date);
+  }
+
+  declare readonly [Symbol.toStringTag]: 'Temporal.PlainMonthDay';
+
+  constructor(
+    month: number,
+    day: number,
+    calendar: string | undefined = undefined,
+    referenceYear: number | undefined = undefined,
+  ) {
+    const m = toIntegerWithTruncation(month);
+    const d = toIntegerWithTruncation(day);
+    const id = calendarArgument(calendar);
+    const year = referenceYear === undefined ? REFERENCE_YEAR : toIntegerWithTruncation(referenceYear);
+    const date = { year, month: m, day: d };
+    if (!isValidISODate(date) || !isWithinLimits(date)) throw new RangeError('Date is out of range');
+    this.#slots = { date, calendar: id };
+  }
+
+  static from(item: MonthDayArgument, options: AssignmentOptions | undefined = undefined): PlainMonthDay {
+    const { date, calendar } = toMonthDay(item, options);
+    return createPlainMonthDay(date, calendar);
+  }
+
+  get calendarId(): string {
+    return this.#slots.calendar;
+  }
+
+  with(monthDayLike: DateFields, options: AssignmentOptions | undefined = undefined): PlainMonthDay {
+    const { date, calendar } = this.#slots;
+    checkPartial(monthDayLike);
+    const changes = readSomeFields(monthDayLike, DATE_FIELDS);
+    const hasMonth = changes.month !== undefined || changes.monthCode !== undefined;
+    const fields = { day: date.day, ...(hasMonth ? {} : { month: date.month }), ...changes };
+    return createPlainMonthDay(monthDayFromFields(fields, getOverflow(options)), calendar);
+  }
+
+  equals(other: MonthDayArgument): boolean {
+    const { date, calendar } = this.#slots;
+    const that = toMonthDay(other);
+    return compareISODate(date, that.date) === 0 && calendar === that.calendar;
+  }
+
+  /** February 29 gives the 28th in years that are not leap */
+  toPlainDate(item: { year: number }): PlainDate {
+    const { date, calendar } = this.#slots;
+    if (!isObject(item)) throw new TypeError('Expected an object with a year');
+    const { year } = readFields<{ year?: number }>(item, { year: DATE_FIELDS.year });
+    return createPlainDate(dateFromFields({ year, month: date.month, day: date.day }, 'constrain'), calendar);
+  }
+
+  toString(options: PlainDateToStringOptions | undefined = undefined): string {
+    const slots = this.#slots;
+    return format(slots, getShowCalendar(getOptionsObject(options)));
+  }
+
+  toJSON(): string {
+    return format(this.#slots, 'auto');
+  }
+
+  /** There is no compare() for this class: without a year, the order depends on the calendar */
+  valueOf(): never {
+    throw new TypeError('Temporal.PlainMonthDay cannot be converted to a primitive value: use equals()');
+  }
+}

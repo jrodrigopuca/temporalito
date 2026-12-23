@@ -37,8 +37,9 @@ export function toPrimitiveString(value: unknown): string {
       if (typeof exotic !== 'function') throw new TypeError('Symbol.toPrimitive is not a function');
       primitive = Reflect.apply(exotic, value, ['string']);
     } else {
-      for (const name of ['toString', 'valueOf']) {
-        const method = value[name];
+      const names = ['toString', 'valueOf'];
+      for (let i = 0; i < names.length; i++) {
+        const method = value[names[i]!];
         if (typeof method !== 'function') continue;
         primitive = Reflect.apply(method, value, []);
         if (!isObject(primitive)) break;
@@ -95,10 +96,15 @@ export function getUnitOption(options: Record<PropertyKey, unknown>, name: strin
   return text.replace(/s$/, '') as Unit | 'auto';
 }
 
+type UnitGroup = 'year-month' | 'date' | 'time' | 'datetime';
+
 /** ValidateTemporalUnitValue */
-export function checkUnit(unit: Unit | 'auto' | undefined, group: 'date' | 'time' | 'datetime'): Unit | undefined {
+export function checkUnit(unit: Unit | 'auto' | undefined, group: UnitGroup): Unit | undefined {
   if (unit === undefined) return undefined;
-  if (unit === 'auto' || (group !== 'datetime' && isDateUnit(unit) !== (group === 'date'))) {
+  const allowed =
+    group === 'year-month' ? unit === 'year' || unit === 'month'
+    : group === 'datetime' || (unit !== 'auto' && isDateUnit(unit) === (group === 'date'));
+  if (unit === 'auto' || !allowed) {
     throw new RangeError(`Unit not allowed here: ${unit}`);
   }
   return unit;
@@ -126,7 +132,7 @@ export function checkIncrement(increment: number, unit: Unit): void {
 }
 
 /** GetDifferenceSettings. Leaves the rounding mode as given, also for since(). */
-export function getDifferenceSettings(options: unknown, group: 'date' | 'time' | 'datetime', defaultSmallest: Unit,
+export function getDifferenceSettings(options: unknown, group: UnitGroup, defaultSmallest: Unit,
   defaultLargest: Unit) {
   const bag = getOptionsObject(options);
   const largest = getUnitOption(bag, 'largestUnit');

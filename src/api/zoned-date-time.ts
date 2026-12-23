@@ -28,7 +28,7 @@ import {
 import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
 import {
   DATE_GETTERS, DATE_TIME_FIELDS, TIME_GETTERS, completeTime, dateFromFields, defineGetters, mergeDate, nameClass,
-  readFields, readSomeFields, requireDate, type DateFields, type DateGetters, type PartialTime,
+  readFields, readSomeFields, type DateFields, type DateGetters, type PartialTime,
 } from './fields.js';
 import { Instant, toBigInt } from './instant.js';
 import {
@@ -55,7 +55,7 @@ export interface ZonedDateTimeToStringOptions extends TimeToStringOptions {
   offset?: 'auto' | 'never';
   timeZoneName?: 'auto' | 'never' | 'critical';
 }
-type ZonedArgument = ZonedDateTime | ZonedDateTimeLike | string;
+export type ZonedArgument = ZonedDateTime | ZonedDateTimeLike | string;
 
 interface Slots extends Zoned {
   readonly calendar: string;
@@ -112,7 +112,7 @@ const { second, year, ...BEFORE_OFFSET } = DATE_TIME_FIELDS;
 const LOCAL_FIELDS = { ...BEFORE_OFFSET, offset: toOffsetString, second, year };
 export const ZONED_FIELDS = { ...BEFORE_OFFSET, offset: toOffsetString, second, timeZone: (value: unknown) => toTimeZoneId(value), year };
 
-/** The instant that a bag stands for. Expects fields already checked by requireDate. */
+/** The instant that a bag stands for. */
 export function zonedFromFields(fields: DateFields & PartialTime & { offset?: string }, zone: string,
   overflow: Overflow, disambiguation: Disambiguation, offsetOption: OffsetOption): bigint {
   const date = dateFromFields(fields, overflow);
@@ -145,7 +145,6 @@ function toZoned(item: unknown, options: unknown = undefined): Slots {
     const fields = readFields(item, ZONED_FIELDS);
     const zone = fields.timeZone;
     if (zone === undefined) throw new TypeError('Missing field: timeZone');
-    requireDate(fields);
     const { overflow, disambiguation, offset } = getZonedOptions(options, 'reject');
     return { epochNs: zonedFromFields(fields, zone, overflow, disambiguation, offset), zone, calendar };
   }

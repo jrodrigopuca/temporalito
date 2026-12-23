@@ -37,7 +37,8 @@ export function interpretOffset(date: ISODate, time: bigint | undefined, offset:
   if (option === 'use') return checkEpochNs(localNs - offset.ns);
   if (Math.abs(toEpochDays(date)) > 1e8) throw new RangeError('Date is out of range');
   const possible = possibleInstants(zone, local);
-  for (const candidate of possible) {
+  for (let i = 0; i < possible.length; i++) {
+    const candidate = possible[i]!;
     const actual = localNs - candidate;
     if (actual === offset.ns) return candidate;
     if (offset.inMinutes && roundToIncrement(actual, NS_PER.minute, 'halfExpand') === offset.ns) return candidate;

@@ -34,6 +34,12 @@ export function isWithinLimits(date: ISODate): boolean {
   return compareISODate(date, MIN_DATE) >= 0 && compareISODate(date, MAX_DATE) <= 0;
 }
 
+/** ISOYearMonthWithinLimits: the months that have any day within limits */
+export function isYearMonthWithinLimits({ year, month }: ISODate): boolean {
+  return compareISODate({ year, month, day: 1 }, MAX_DATE) <= 0 &&
+    compareISODate({ year, month, day: 31 }, MIN_DATE) >= 0;
+}
+
 /** RegulateISODate. Expects positive month and day. */
 export function regulateISODate(date: ISODate, overflow: Overflow): ISODate {
   if (overflow === 'reject') {

@@ -2,7 +2,7 @@
 
 A spec-faithful polyfill for the JavaScript [Temporal API](https://tc39.es/proposal-temporal/docs/), designed for libraries.
 
-> **Early development, not on npm yet.** Only `Temporal.Instant`, `ZonedDateTime`, `PlainDate`, `PlainTime`, `PlainDateTime` and `Duration` exist, with the ISO 8601 calendar.
+> **Early development, not on npm yet.** All of `Temporal` exists except `toLocaleString`, with the ISO 8601 calendar only.
 
 ```js
 import { Temporal } from 'temporalito'
@@ -43,9 +43,8 @@ An environment without native Temporal then fails at startup with an explicit er
 
 | Area | State |
 |---|---|
-| `Instant`, `ZonedDateTime`, `PlainDate`, `PlainTime`, `PlainDateTime` | done, except `toLocaleString` and conversions to pending types |
-| `Duration` | done, except `toLocaleString` |
-| `PlainYearMonth`, `PlainMonthDay`, `Now` | pending |
+| All the classes and `Temporal.Now` | done; passes test262 (`built-ins/Temporal`) |
+| `toLocaleString` | pending, except in `Duration` |
 | Non-ISO calendars | pending |
 
 ## Development
@@ -56,6 +55,7 @@ Requires Node 22.12 or later. Node 26 is recommended, since the parity tests com
 npm install
 npm run build          # required before any of the tests
 npm test               # unit tests and parity with native Temporal
+npm run test:types     # the types, as a consumer sees them
 npm run test:bundlers  # the condition in Vite, webpack and esbuild
 npm run test262        # official conformance suite, downloaded on first run
 npm run bench          # speed of the time zone calculations

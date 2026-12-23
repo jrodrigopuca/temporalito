@@ -16,15 +16,17 @@ import {
 } from './calendar.js';
 import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
 import {
-  DATE_FIELDS, DATE_GETTERS, dateFromFields, defineGetters, mergeDate, nameClass, readFields, readSomeFields,
-  requireDate, type DateFields, type DateGetters,
+  DATE_FIELDS, DATE_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, mergeDate, nameClass, readFields, readSomeFields,
+  type DateFields, type DateGetters,
 } from './fields.js';
 import { createPlainDateTime, plainDateTimeSlots, type PlainDateTime } from './plain-date-time.js';
+import { createPlainMonthDay, type PlainMonthDay } from './plain-month-day.js';
 import { toTime, toTimeOrMidnight, type TimeArgument } from './plain-time.js';
+import { createPlainYearMonth, type PlainYearMonth } from './plain-year-month.js';
 import { toTimeZoneId, type TimeZoneLike } from './time-zone.js';
 import { createZonedDateTime, zonedLocalSlots, type ZonedDateTime } from './zoned-date-time.js';
 
-export type CalendarLike = string | PlainDate | PlainDateTime | ZonedDateTime;
+export type CalendarLike = string | PlainDate | PlainDateTime | PlainMonthDay | PlainYearMonth | ZonedDateTime;
 export interface PlainDateLike extends DateFields {
   calendar?: CalendarLike;
 }
@@ -40,7 +42,7 @@ export interface DifferenceOptions<U extends string> {
 export interface PlainDateToStringOptions {
   calendarName?: ShowCalendar;
 }
-type DateArgument = PlainDate | PlainDateTime | ZonedDateTime | PlainDateLike | string;
+export type DateArgument = PlainDate | PlainDateTime | ZonedDateTime | PlainDateLike | string;
 
 interface Slots {
   readonly date: ISODate;
@@ -92,7 +94,6 @@ function toDateSlots(item: unknown, options: unknown = undefined): Slots {
     }
     const calendar = bagCalendar(item);
     const fields = readFields(item, DATE_FIELDS);
-    requireDate(fields);
     return { date: dateFromFields(fields, getOverflow(options)), calendar };
   }
   if (typeof item !== 'string') throw new TypeError('Expected a string or an object');
@@ -174,6 +175,16 @@ export class PlainDate {
     const { date, calendar } = this.#slots;
     const that = toDateSlots(other);
     return compareISODate(date, that.date) === 0 && calendar === that.calendar;
+  }
+
+  toPlainYearMonth(): PlainYearMonth {
+    const { date, calendar } = this.#slots;
+    return createPlainYearMonth({ ...date, day: 1 }, calendar);
+  }
+
+  toPlainMonthDay(): PlainMonthDay {
+    const { date, calendar } = this.#slots;
+    return createPlainMonthDay({ ...date, year: REFERENCE_YEAR }, calendar);
   }
 
   /** At midnight unless a time is given */

@@ -5,7 +5,7 @@ import { parseDateTime } from '../core/parse.js';
 import type { Zoned } from '../core/zoned.js';
 import { canonicalizeCalendar, isObject } from './abstract-ops.js';
 import { bagCalendar } from './calendar.js';
-import { dateFromFields, readFields, requireDate } from './fields.js';
+import { dateFromFields, readFields } from './fields.js';
 import { plainDateSlots } from './plain-date.js';
 import { plainDateTimeSlots } from './plain-date-time.js';
 import { toTimeZoneId } from './time-zone.js';
@@ -27,7 +27,6 @@ export function getRelativeTo(options: Record<PropertyKey, unknown>): RelativeTo
     if (own) return { date: own.date };
     bagCalendar(value);
     const fields = readFields(value, ZONED_FIELDS);
-    requireDate(fields);
     const zone = fields.timeZone;
     if (zone === undefined) return { date: dateFromFields(fields, 'constrain') };
     return { zoned: { zone, epochNs: zonedFromFields(fields, zone, 'constrain', 'compatible', 'reject') } };

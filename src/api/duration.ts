@@ -53,7 +53,8 @@ const ALPHABETICAL_FIELDS = [...DURATION_FIELDS].sort();
 function readFields(value: unknown): DurationLike {
   if (!isObject(value)) throw new TypeError('Expected an object with duration fields');
   const fields: DurationLike = {};
-  for (const name of ALPHABETICAL_FIELDS) {
+  for (let i = 0; i < ALPHABETICAL_FIELDS.length; i++) {
+    const name = ALPHABETICAL_FIELDS[i]!;
     const field = value[name];
     if (field !== undefined) fields[name] = toIntegral(field);
   }
@@ -80,9 +81,9 @@ export function createDuration(f: DurationFields): Duration {
 }
 
 /** Start and end of the duration when counted from a date's midnight */
-function span(fields: DurationFields, relativeTo: ISODate): [ISODateTime, ISODateTime] {
+function span(fields: DurationFields, relativeTo: ISODate): { start: ISODateTime; end: ISODateTime } {
   const start = { date: relativeTo, time: 0n };
-  return [start, addToDateTime(start, toInternalWith24HourDays(fields), 'constrain')];
+  return { start, end: addToDateTime(start, toInternalWith24HourDays(fields), 'constrain') };
 }
 
 /** DateDurationDays */
@@ -213,7 +214,7 @@ export class Duration {
       return createDuration(fromInternal(result, isDateUnit(largestUnit) ? 'hour' : largestUnit));
     }
     if (date) {
-      const [start, end] = span(fields, date);
+      const { start, end } = span(fields, date);
       const result = differenceWithRounding(start, end, { largestUnit, smallestUnit, increment, mode });
       return createDuration(fromInternal(result, largestUnit));
     }
@@ -235,7 +236,10 @@ export class Duration {
     const unit = checkUnit(getUnitOption(options, 'unit'), 'datetime');
     if (!unit) throw new RangeError('unit is required');
     if (zoned) return differenceZonedWithTotal(zoned, addZoned(zoned, toInternal(fields), 'constrain'), unit);
-    if (date) return differenceWithTotal(...span(fields, date), unit);
+    if (date) {
+      const { start, end } = span(fields, date);
+      return differenceWithTotal(start, end, unit);
+    }
     if (isCalendarUnit(unit) || isCalendarUnit(largestUnitOf(fields))) {
       throw new RangeError('relativeTo is required for years, months or weeks');
     }

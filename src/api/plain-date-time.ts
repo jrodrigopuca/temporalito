@@ -23,7 +23,7 @@ import {
 import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
 import {
   DATE_GETTERS, DATE_TIME_FIELDS, TIME_GETTERS, completeTime, dateFromFields, defineGetters, mergeDate, nameClass,
-  readFields, readSomeFields, requireDate, type DateFields, type DateGetters, type PartialTime,
+  readFields, readSomeFields, type DateFields, type DateGetters, type PartialTime,
 } from './fields.js';
 import {
   createPlainDate, plainDateSlots, type AssignmentOptions, type CalendarLike, type DifferenceOptions, type PlainDate,
@@ -42,7 +42,7 @@ export interface PlainDateTimeLike extends PlainDateLike, PartialTime {}
 export interface PlainDateTimeToStringOptions extends TimeToStringOptions {
   calendarName?: ShowCalendar;
 }
-type DateTimeArgument = PlainDateTime | PlainDate | ZonedDateTime | PlainDateTimeLike | string;
+export type DateTimeArgument = PlainDateTime | PlainDate | ZonedDateTime | PlainDateTimeLike | string;
 
 export interface DateTimeSlots {
   readonly dateTime: ISODateTime;
@@ -82,7 +82,6 @@ function toDateTime(item: unknown, options: unknown = undefined): { dateTime: IS
     } else {
       calendar = bagCalendar(item);
       const fields = readFields(item, DATE_TIME_FIELDS);
-      requireDate(fields);
       const overflow = getOverflow(options);
       const date = dateFromFields(fields, overflow);
       dateTime = { date, time: timeToNs(regulateTime(completeTime(fields), overflow)) };

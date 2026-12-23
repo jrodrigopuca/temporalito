@@ -1,5 +1,5 @@
 /**
- * Runs the official test262 tests of the classes in SUITES against our implementation.
+ * Runs the official test262 tests of Temporal against our implementation.
  * Usage: npm run test262 [-- filter]
  * Methods still to be written are listed in PENDING, and implemented methods whose tests need
  * other Temporal classes in test262-expected-failures.txt. Both are reported. The run fails on
@@ -13,9 +13,8 @@ import { build } from 'esbuild';
 
 const REVISION = '3bdf15a6e251c469fea90cc613486b84272785a7';
 const ROOT = 'test/built-ins/Temporal';
-const SUITES = ['Duration', 'Instant', 'PlainDate', 'PlainDateTime', 'PlainTime', 'ZonedDateTime'];
-const PENDING = SUITES.filter((name) => name !== 'Duration').flatMap((name) =>
-  ['toLocaleString', 'toPlainMonthDay', 'toPlainYearMonth'].map((method) => `${name}/prototype/${method}`));
+const PENDING = ['Instant', 'PlainDate', 'PlainDateTime', 'PlainMonthDay', 'PlainTime', 'PlainYearMonth', 'ZonedDateTime']
+  .map((name) => `${name}/prototype/toLocaleString`);
 
 const expected = new Set(readFileSync(new URL('test262-expected-failures.txt', import.meta.url), 'utf8')
   .split('\n').filter((line) => line && !line.startsWith('#')));
@@ -26,7 +25,7 @@ if (!existsSync(cache)) {
   execFileSync('git', ['init', '-q', cache]);
   git('remote', 'add', 'origin', 'https://github.com/tc39/test262.git');
 }
-git('sparse-checkout', 'set', 'harness', ...SUITES.map((name) => `${ROOT}/${name}`));
+git('sparse-checkout', 'set', 'harness', ROOT);
 git('fetch', '-q', '--depth=1', '--filter=blob:none', 'origin', REVISION);
 git('checkout', '-q', '--force', 'FETCH_HEAD');
 
@@ -46,7 +45,7 @@ const include = (name) => {
 
 const suite = join(cache, ROOT);
 const filter = process.argv[2] ?? '';
-const files = SUITES.flatMap((name) => readdirSync(join(suite, name), { recursive: true }).map((f) => `${name}/${f}`))
+const files = readdirSync(suite, { recursive: true })
   .filter((f) => f.endsWith('.js') && f.includes(filter)).sort();
 let passed = 0;
 let pending = 0;
@@ -87,6 +86,6 @@ const fixed = [...expected].filter((file) => file.includes(filter) && !failed.ha
 
 for (const [file, reason] of unexpected) console.log(`FAIL ${file}\n     ${reason.slice(0, 200)}`);
 for (const file of fixed) console.log(`NOW PASSES, remove from the expected failures: ${file}`);
-console.log(`test262 ${SUITES.join(', ')}: ${passed} passed, ${unexpected.length} unexpected failures, ` +
+console.log(`test262: ${passed} passed, ${unexpected.length} unexpected failures, ` +
   `${failures.length - unexpected.length} expected failures, ${pending} pending (methods not implemented)`);
 if (unexpected.length || fixed.length || passed === 0) process.exitCode = 1;

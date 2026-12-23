@@ -47,7 +47,8 @@ export function timeOf(d: DurationFields): bigint {
 /** Throws unless IsValidDuration. Expects integers or infinities. */
 export function checkDuration(d: DurationFields): void {
   let sign = 0;
-  for (const field of DURATION_FIELDS) {
+  for (let i = 0; i < DURATION_FIELDS.length; i++) {
+    const field = DURATION_FIELDS[i]!;
     const value = d[field];
     if (value === Infinity || value === -Infinity) throw new RangeError('Duration is out of range');
     if (value === 0) continue;
@@ -69,7 +70,8 @@ export function dateDuration(years: number, months: number, weeks: number, days:
 }
 
 export function signOf(d: Partial<DurationFields>): -1 | 0 | 1 {
-  for (const field of DURATION_FIELDS) {
+  for (let i = 0; i < DURATION_FIELDS.length; i++) {
+    const field = DURATION_FIELDS[i]!;
     const value = d[field] ?? 0;
     if (value !== 0) return value < 0 ? -1 : 1;
   }
@@ -83,7 +85,10 @@ export function largestUnitOf(d: DurationFields): Unit {
 
 export function negate(d: DurationFields): DurationFields {
   const result = { ...ZERO_DURATION } as Record<DurationField, number>;
-  for (const field of DURATION_FIELDS) result[field] = 0 - d[field]; // 0 - x never yields -0
+  for (let i = 0; i < DURATION_FIELDS.length; i++) {
+    const field = DURATION_FIELDS[i]!;
+    result[field] = 0 - d[field]; // 0 - x never yields -0
+  }
   return result;
 }
 
@@ -123,8 +128,10 @@ const DURATION = new RegExp(
 
 export function parseDuration(text: string): DurationFields {
   const match = DURATION.exec(text);
-  const [, sign, years, months, weeks, days, hours, hourFraction, minutes, minuteFraction, seconds, secondFraction] =
-    match ?? [];
+  const {
+    1: sign, 2: years, 3: months, 4: weeks, 5: days, 6: hours, 7: hourFraction, 8: minutes, 9: minuteFraction,
+    10: seconds, 11: secondFraction,
+  } = match ?? ([] as string[]);
   // Only the smallest unit present may have a fraction.
   if (!match || (hourFraction && (minutes ?? seconds)) || (minuteFraction && seconds)) {
     throw new RangeError(`Invalid duration string: ${text}`);

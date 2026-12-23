@@ -3,14 +3,17 @@ import { parseCalendarString } from '../core/parse.js';
 import { canonicalizeCalendar, foreignCalendarId, getStringOption, isObject } from './abstract-ops.js';
 import { plainDateSlots } from './plain-date.js';
 import { plainDateTimeSlots } from './plain-date-time.js';
+import { plainMonthDaySlots } from './plain-month-day.js';
 import { plainTimeSlot } from './plain-time.js';
+import { plainYearMonthSlots } from './plain-year-month.js';
 import { zonedSlots } from './zoned-date-time.js';
 
 export type ShowCalendar = 'auto' | 'always' | 'never' | 'critical';
 
 /** Calendar of one of our own objects, without going through its observable getters */
 const ownCalendar = (value: object): string | undefined =>
-  plainDateSlots(value)?.calendar ?? plainDateTimeSlots(value)?.calendar ?? zonedSlots(value)?.calendar;
+  (plainDateSlots(value) ?? plainDateTimeSlots(value) ?? zonedSlots(value) ?? plainYearMonthSlots(value) ??
+    plainMonthDaySlots(value))?.calendar;
 
 /** For constructors, which take an identifier and nothing else */
 export function calendarArgument(value: unknown): string {
