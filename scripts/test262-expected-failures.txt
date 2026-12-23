@@ -34,9 +34,6 @@ intl402/Temporal/PlainDateTime/from/calendar-invalid-era-empty-string.js
 intl402/Temporal/PlainDateTime/from/calendarresolvefields-error-ordering-chinese.js
 intl402/Temporal/PlainMonthDay/from/calendar-invalid-era-empty-string.js
 intl402/Temporal/PlainMonthDay/from/calendarresolvefields-error-ordering-chinese.js
-intl402/Temporal/PlainMonthDay/from/calendarresolvefields-error-ordering-hebrew.js
-intl402/Temporal/PlainMonthDay/from/calendarresolvefields-error-ordering-islamic.js
-intl402/Temporal/PlainMonthDay/from/fields-underspecified.js
 intl402/Temporal/PlainYearMonth/from/calendar-invalid-era-empty-string.js
 intl402/Temporal/PlainYearMonth/from/calendarresolvefields-error-ordering-chinese.js
 intl402/Temporal/ZonedDateTime/from/calendar-invalid-era-empty-string.js

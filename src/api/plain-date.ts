@@ -2,9 +2,10 @@ import { canonicalizeCalendar } from '../core/calendars.js';
 import { ZERO_DURATION, fromInternal, negate, toInternalWith24HourDays } from '../core/duration.js';
 import { checkDateTime, toEpochNs } from '../core/datetime.js';
 import {
-  addToDate, compareISODate, dateUntil, formatISODate, isValidISODate, isWithinLimits, type ISODate,
+  compareISODate, formatISODate, isValidISODate, isWithinLimits, type ISODate,
 } from '../core/iso.js';
 import { parsePlainDate } from '../core/parse.js';
+import { addToDate, dateUntil } from '../core/calendar-math.js';
 import { plainOrigin, roundRelative } from '../core/relative.js';
 import { negateRoundingMode } from '../core/rounding.js';
 import { instantFor, startOfDay } from '../core/timezone.js';
@@ -17,7 +18,8 @@ import {
 } from './calendar.js';
 import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
-  DATE_FIELDS, DATE_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, mergeDate, nameClass, readFields, readSomeFields, toFields, type DateGetters,
+  DATE_FIELDS, DATE_GETTERS, dateFromFields, defineGetters, mergeDate, monthDayFromFields, nameClass, readFields,
+  readSomeFields, toFields, toMonthDayFields, toYearMonthFields, yearMonthFromFields, type DateGetters,
 } from './fields.js';
 import { createPlainDateTime, plainDateTimeSlots, type PlainDateTime } from './plain-date-time.js';
 import { createPlainMonthDay, type PlainMonthDay } from './plain-month-day.js';
@@ -48,7 +50,7 @@ function addDuration({ date: start, calendar }: Slots, duration: unknown, option
   const { date, time } = toInternalWith24HourDays(sign < 0 ? negate(fields) : fields);
   const overflow = getOverflow(options);
   // Whole days hidden in the time units count; the remainder is dropped.
-  return createPlainDate(addToDate(start, { ...date, days: Number(time / NS_PER.day) }, overflow), calendar);
+  return createPlainDate(addToDate(start, { ...date, days: Number(time / NS_PER.day) }, calendar, overflow), calendar);
 }
 
 /** DifferenceTemporalPlainDate */
@@ -60,10 +62,10 @@ function difference({ date, calendar }: Slots, item: unknown, options: unknown, 
   const largestUnit = settings.largestUnit as DateUnit;
   const mode = since ? negateRoundingMode(settings.mode) : settings.mode;
   if (compareISODate(date, other.date) === 0) return createDuration(ZERO_DURATION);
-  let duration = { date: dateUntil(date, other.date, largestUnit), time: 0n };
+  let duration = { date: dateUntil(date, other.date, calendar, largestUnit), time: 0n };
   if (smallestUnit !== 'day' || increment !== 1) {
     const destination = toEpochNs({ date: other.date, time: 0n });
-    duration = roundRelative(duration, plainOrigin({ date, time: 0n }), destination, { largestUnit, smallestUnit, increment, mode });
+    duration = roundRelative(duration, plainOrigin({ date, time: 0n }, calendar), destination, { largestUnit, smallestUnit, increment, mode });
   }
   const fields = fromInternal(duration, 'day');
   return createDuration(since ? negate(fields) : fields);
@@ -164,12 +166,12 @@ export class PlainDate {
 
   toPlainYearMonth(): PlainYearMonth {
     const { date, calendar } = this.#slots;
-    return createPlainYearMonth({ ...date, day: 1 }, calendar);
+    return createPlainYearMonth(yearMonthFromFields(toYearMonthFields(date, calendar), calendar, 'constrain'), calendar);
   }
 
   toPlainMonthDay(): PlainMonthDay {
     const { date, calendar } = this.#slots;
-    return createPlainMonthDay({ ...date, year: REFERENCE_YEAR }, calendar);
+    return createPlainMonthDay(monthDayFromFields(toMonthDayFields(date, calendar), calendar, 'constrain'), calendar);
   }
 
   /** At midnight unless a time is given */

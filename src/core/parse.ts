@@ -145,14 +145,15 @@ function readPartialCalendar(annotations: string): string | undefined {
   return calendar;
 }
 
-/** Also takes a complete date, whose day is dropped. */
-export function parsePlainYearMonth(text: string): { year: number; month: number; calendar: string | undefined } {
+/** Also takes a complete date, whose day only matters to convert it to another calendar. */
+export function parsePlainYearMonth(text: string): { date: ISODate; calendar: string | undefined } {
   const match = YEAR_MONTH.exec(text);
   if (match && match[1] !== '-000000') {
-    return { year: Number(match[1]), month: Number(match[2]), calendar: readPartialCalendar(groupsOf(match).annotations) };
+    const date = { year: Number(match[1]), month: Number(match[2]), day: 1 };
+    return { date, calendar: readPartialCalendar(groupsOf(match).annotations) };
   }
   const { date, calendar } = parsePlain(text, 'PlainYearMonth');
-  return { year: date.year, month: date.month, calendar };
+  return { date, calendar };
 }
 
 /** Also takes a complete date, whose year only has to be within limits. */

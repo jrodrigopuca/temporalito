@@ -40,16 +40,6 @@ export function isYearMonthWithinLimits({ year, month }: ISODate): boolean {
     compareISODate({ year, month, day: 31 }, MIN_DATE) >= 0;
 }
 
-/** RegulateISODate. Expects positive month and day. */
-export function regulateISODate(date: ISODate, overflow: Overflow): ISODate {
-  if (overflow === 'reject') {
-    if (!isValidISODate(date)) throw new RangeError('Date is out of range');
-    return date;
-  }
-  const month = Math.min(date.month, 12);
-  return { year: date.year, month, day: Math.min(date.day, daysInMonth(date.year, month)) };
-}
-
 export function dayOfYear({ year, month, day }: ISODate): number {
   let total = day;
   for (let m = 1; m < month; m++) total += daysInMonth(year, m);
@@ -117,47 +107,4 @@ export interface DateDuration {
   readonly months: number;
   readonly weeks: number;
   readonly days: number;
-}
-
-/** Year and month after carrying; the day is left as is and may not exist in that month. */
-function addYearsMonths(date: ISODate, years: number, months: number): ISODate {
-  const monthIndex = date.month - 1 + months;
-  return {
-    year: date.year + years + Math.floor(monthIndex / 12),
-    month: (((monthIndex % 12) + 12) % 12) + 1,
-    day: date.day,
-  };
-}
-
-/** CalendarDateAdd for the ISO calendar */
-export function addToDate(date: ISODate, duration: DateDuration, overflow: Overflow): ISODate {
-  const base = regulateISODate(addYearsMonths(date, duration.years, duration.months), overflow);
-  const result = addDays(base, duration.weeks * 7 + duration.days);
-  if (!isWithinLimits(result)) throw new RangeError('Date is out of range');
-  return result;
-}
-
-/** CalendarDateUntil for the ISO calendar */
-export function dateUntil(one: ISODate, two: ISODate, largestUnit: 'year' | 'month' | 'week' | 'day'): DateDuration {
-  const sign = -compareISODate(one, two);
-  let years = 0;
-  let months = 0;
-  let weeks = 0;
-  if (sign !== 0 && (largestUnit === 'year' || largestUnit === 'month')) {
-    const surpasses = (y: number, m: number) => compareISODate(addYearsMonths(one, y, m), two) * sign > 0;
-    years = two.year - one.year;
-    if (years !== 0 && surpasses(years, 0)) years -= sign;
-    while (!surpasses(years, months + sign)) months += sign;
-    if (largestUnit === 'month') {
-      months += years * 12;
-      years = 0;
-    }
-  }
-  const start = regulateISODate(addYearsMonths(one, years, months), 'constrain');
-  let days = toEpochDays(two) - toEpochDays(start);
-  if (largestUnit === 'week') {
-    weeks = Math.trunc(days / 7) + 0;
-    days = (days % 7) + 0;
-  }
-  return { years, months, weeks, days };
 }

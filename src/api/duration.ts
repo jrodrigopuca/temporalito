@@ -4,7 +4,8 @@ import {
   type DurationField, type DurationFields,
 } from '../core/duration.js';
 import { addToDateTime, type ISODateTime } from '../core/datetime.js';
-import { addToDate, toEpochDays, type ISODate } from '../core/iso.js';
+import { addToDate } from '../core/calendar-math.js';
+import { toEpochDays, type ISODate } from '../core/iso.js';
 import { differenceWithRounding, differenceWithTotal } from '../core/relative.js';
 import { compare, divideToNumber } from '../core/rounding.js';
 import { addZoned, differenceZonedWithRounding, differenceZonedWithTotal } from '../core/zoned.js';
@@ -56,17 +57,17 @@ export function createDuration(f: DurationFields): Duration {
 }
 
 /** Start and end of the duration when counted from a date's midnight */
-function span(fields: DurationFields, relativeTo: ISODate): { start: ISODateTime; end: ISODateTime } {
+function span(fields: DurationFields, relativeTo: ISODate, calendar: string): { start: ISODateTime; end: ISODateTime } {
   const start = { date: relativeTo, time: 0n };
-  return { start, end: addToDateTime(start, toInternalWith24HourDays(fields), 'constrain') };
+  return { start, end: addToDateTime(start, toInternalWith24HourDays(fields), calendar, 'constrain') };
 }
 
 /** DateDurationDays */
-function daysIn(fields: DurationFields, relativeTo: ISODate | undefined): number {
+function daysIn(fields: DurationFields, relativeTo: ISODate | undefined, calendar: string): number {
   const { years, months, weeks, days } = fields;
   if (!years && !months && !weeks) return days;
   if (!relativeTo) throw new RangeError('relativeTo is required for years, months or weeks');
-  const later = addToDate(relativeTo, { years, months, weeks, days: 0 }, 'constrain');
+  const later = addToDate(relativeTo, { years, months, weeks, days: 0 }, calendar, 'constrain');
   return days + toEpochDays(later) - toEpochDays(relativeTo);
 }
 
@@ -116,14 +117,14 @@ export class Duration {
     options: Api.DurationRelativeToOptions | undefined = undefined): -1 | 0 | 1 {
     const a = toDurationFields(one);
     const b = toDurationFields(two);
-    const { date, zoned } = getRelativeTo(getOptionsObject(options));
+    const { date, zoned, calendar } = getRelativeTo(getOptionsObject(options));
     if (DURATION_FIELDS.every((field) => a[field] === b[field])) return 0;
     if (zoned && (isDateUnit(largestUnitOf(a)) || isDateUnit(largestUnitOf(b)))) {
       const after = (fields: DurationFields) => addZoned(zoned, toInternal(fields), 'constrain');
       return compare(after(a), after(b));
     }
-    const daysA = daysIn(a, date);
-    const daysB = daysIn(b, date);
+    const daysA = daysIn(a, date, calendar);
+    const daysB = daysIn(b, date, calendar);
     return compare(addDaysToTime(toInternal(a).time, daysA), addDaysToTime(toInternal(b).time, daysB));
   }
 
@@ -165,7 +166,7 @@ export class Duration {
     const fields = this.#fields;
     const options = optionsOrShorthand(roundTo, 'smallestUnit');
     const largestOption = getUnitOption(options, 'largestUnit');
-    const { date, zoned } = getRelativeTo(options);
+    const { date, zoned, calendar } = getRelativeTo(options);
     const increment = getRoundingIncrement(options);
     const mode = getRoundingMode(options, 'halfExpand');
     const smallestOption = checkUnit(getUnitOption(options, 'smallestUnit'), 'datetime');
@@ -189,8 +190,8 @@ export class Duration {
       return createDuration(fromInternal(result, isDateUnit(largestUnit) ? 'hour' : largestUnit));
     }
     if (date) {
-      const { start, end } = span(fields, date);
-      const result = differenceWithRounding(start, end, { largestUnit, smallestUnit, increment, mode });
+      const { start, end } = span(fields, date, calendar);
+      const result = differenceWithRounding(start, end, calendar, { largestUnit, smallestUnit, increment, mode });
       return createDuration(fromInternal(result, largestUnit));
     }
     if (isCalendarUnit(existing) || isCalendarUnit(largestUnit)) {
@@ -207,13 +208,13 @@ export class Duration {
   total(totalOf: Api.DurationTotalOptions | Api.PluralizeUnit<Unit>): number {
     const fields = this.#fields;
     const options = optionsOrShorthand(totalOf, 'unit');
-    const { date, zoned } = getRelativeTo(options);
+    const { date, zoned, calendar } = getRelativeTo(options);
     const unit = checkUnit(getUnitOption(options, 'unit'), 'datetime');
     if (!unit) throw new RangeError('unit is required');
     if (zoned) return differenceZonedWithTotal(zoned, addZoned(zoned, toInternal(fields), 'constrain'), unit);
     if (date) {
-      const { start, end } = span(fields, date);
-      return differenceWithTotal(start, end, unit);
+      const { start, end } = span(fields, date, calendar);
+      return differenceWithTotal(start, end, calendar, unit);
     }
     if (isCalendarUnit(unit) || isCalendarUnit(largestUnitOf(fields))) {
       throw new RangeError('relativeTo is required for years, months or weeks');

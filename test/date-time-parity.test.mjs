@@ -85,5 +85,7 @@ test('native objects are accepted', { skip }, () => {
   assert.equal(Ours.PlainDateTime.from(native).toString(), native.toString());
   assert.equal(Ours.PlainTime.from(native.toPlainTime()).toString(), '10:30:15.123456789');
   assert.equal(Ours.PlainDate.from(native).toString(), '2024-02-29');
-  assert.throws(() => Ours.PlainDateTime.from(native.withCalendar('hebrew')), RangeError);
+  const hebrew = native.withCalendar('hebrew');
+  assert.equal(Ours.PlainDateTime.from(hebrew).toString(), hebrew.toString());
+  assert.throws(() => Ours.PlainDateTime.from(native.withCalendar('chinese')), RangeError);
 });

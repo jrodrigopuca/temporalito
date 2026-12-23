@@ -1,11 +1,12 @@
 import { canonicalizeCalendar } from '../core/calendars.js';
 import { compareISODate, formatISODate, isValidISODate, isWithinLimits, type ISODate } from '../core/iso.js';
 import { parsePlainMonthDay } from '../core/parse.js';
+import { REFERENCE_YEAR } from '../core/calendar-math.js';
 import { getOptionsObject, getOverflow, isObject, toIntegerWithTruncation } from './abstract-ops.js';
 import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, type ShowCalendar } from './calendar.js';
 import {
-  DATE_FIELDS, MONTH_DAY_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, mergeDate, monthDayFromFields, nameClass,
-  readFields, readSomeFields, toFields, type DateFields, type MonthDayGetters,
+  DATE_FIELDS, MONTH_DAY_GETTERS, dateFromFields, defineGetters, mergeDate, monthDayFromFields, nameClass,
+  readFields, readSomeFields, toMonthDayFields, type DateFields, type MonthDayGetters,
 } from './fields.js';
 import { createPlainDate, type PlainDate } from './plain-date.js';
 import { NOON, formatPlain } from './locale.js';
@@ -42,8 +43,10 @@ function toMonthDay(item: unknown, options: unknown = undefined): Slots {
   const { year = REFERENCE_YEAR, month, day, calendar: annotation } = parsePlainMonthDay(item);
   const calendar = canonicalizeCalendar(annotation ?? 'iso8601');
   getOverflow(options);
-  if (calendar !== 'iso8601' && !isWithinLimits({ year, month, day })) throw new RangeError('Date is out of range');
-  return { date: { year: REFERENCE_YEAR, month, day }, calendar };
+  if (calendar === 'iso8601') return { date: { year: REFERENCE_YEAR, month, day }, calendar };
+  const date = { year, month, day };
+  if (!isWithinLimits(date)) throw new RangeError('Date is out of range');
+  return { date: monthDayFromFields(toMonthDayFields(date, calendar), calendar, 'constrain'), calendar };
 }
 
 /** TemporalMonthDayToString: the reference year is only shown along with the calendar. */
@@ -95,7 +98,7 @@ export class PlainMonthDay {
     const { date, calendar } = this.#slots;
     checkPartial(monthDayLike);
     const changes = readSomeFields(monthDayLike, DATE_FIELDS, calendar);
-    const fields = mergeDate({ ...toFields(date, calendar), year: undefined }, changes);
+    const fields = mergeDate(toMonthDayFields(date, calendar), changes);
     return createPlainMonthDay(monthDayFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 
@@ -111,7 +114,7 @@ export class PlainMonthDay {
     if (!isObject(item)) throw new TypeError('Expected an object with a year');
     const { era, eraYear, year } = DATE_FIELDS;
     const given = readFields<DateFields>(item, { era, eraYear, year } as typeof DATE_FIELDS, calendar);
-    return createPlainDate(dateFromFields({ ...given, month: date.month, day: date.day }, calendar, 'constrain'), calendar);
+    return createPlainDate(dateFromFields({ ...given, ...toMonthDayFields(date, calendar) }, calendar, 'constrain'), calendar);
   }
 
   toString(options: Api.PlainDateToStringOptions | undefined = undefined): string {

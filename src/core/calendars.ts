@@ -1,8 +1,8 @@
-/**
- * What each calendar adds to ISO 8601. For now all have the months, days and leap years of ISO, so dates are stored
- * and computed as ISO and only the numbers and names of the years change.
- */
+/** The calendars and their eras. Dates are always stored as ISO 8601: a calendar only says how to read them. */
 import { compareISODate, type ISODate } from './iso.js';
+import {
+  copticYears, hebrewYears, indianYears, islamicYears, isoYears, persianYears, type YearSystem,
+} from './year-systems.js';
 
 interface Era {
   readonly name: string;
@@ -16,8 +16,7 @@ interface Era {
 interface Calendar {
   /** Only ISO 8601 numbers its weeks. */
   readonly hasWeekNumbers?: boolean;
-  /** What to add to an ISO year */
-  readonly yearOffset: number;
+  readonly years: YearSystem;
   /** From the latest to the earliest */
   readonly eras?: readonly Era[];
 }
@@ -29,12 +28,29 @@ const GREGORIAN_ERAS: readonly Era[] = [
   { name: 'bce', alias: 'bc', origin: 'backwards' },
 ];
 
+const ISLAMIC_CIVIL_EPOCH = startOf(622, 7, 19);
+const ISLAMIC_TABULAR_EPOCH = startOf(622, 7, 18);
+const islamic = (epoch: ISODate): Calendar => ({
+  years: islamicYears(epoch),
+  eras: [{ name: 'ah', start: epoch, origin: 0 }, { name: 'bh', origin: 'backwards' }],
+});
+
 const CALENDARS: ReadonlyMap<string, Calendar> = new Map<string, Calendar>([
-  ['iso8601', { yearOffset: 0, hasWeekNumbers: true }],
-  ['buddhist', { yearOffset: 543, eras: [{ name: 'be', origin: 0 }] }],
-  ['gregory', { yearOffset: 0, eras: GREGORIAN_ERAS }],
+  ['iso8601', { years: isoYears(0), hasWeekNumbers: true }],
+  ['buddhist', { years: isoYears(543), eras: [{ name: 'be', origin: 0 }] }],
+  ['coptic', { years: copticYears(0), eras: [{ name: 'am', origin: 0 }] }],
+  ['ethioaa', { years: copticYears(5776), eras: [{ name: 'aa', origin: 0 }] }],
+  ['ethiopic', {
+    years: copticYears(276),
+    eras: [{ name: 'am', start: startOf(8, 8, 27), origin: 0 }, { name: 'aa', origin: -5500 }],
+  }],
+  ['gregory', { years: isoYears(0), eras: GREGORIAN_ERAS }],
+  ['hebrew', { years: hebrewYears, eras: [{ name: 'am', origin: 0 }] }],
+  ['indian', { years: indianYears, eras: [{ name: 'shaka', origin: 0 }] }],
+  ['islamic-civil', islamic(ISLAMIC_CIVIL_EPOCH)],
+  ['islamic-tbla', islamic(ISLAMIC_TABULAR_EPOCH)],
   ['japanese', {
-    yearOffset: 0,
+    years: isoYears(0),
     eras: [
       { name: 'reiwa', start: startOf(2019, 5), origin: 2018 },
       { name: 'heisei', start: startOf(1989, 1, 8), origin: 1988 },
@@ -45,29 +61,34 @@ const CALENDARS: ReadonlyMap<string, Calendar> = new Map<string, Calendar>([
       ...GREGORIAN_ERAS,
     ],
   }],
+  ['persian', { years: persianYears, eras: [{ name: 'ap', origin: 0 }] }],
   ['roc', {
-    yearOffset: -1911,
+    years: isoYears(-1911),
     eras: [{ name: 'roc', start: startOf(1912), origin: 0 }, { name: 'broc', origin: 'backwards' }],
   }],
+]);
+
+const ALIASES: ReadonlyMap<string, string> = new Map([
+  ['ethiopic-amete-alem', 'ethioaa'],
+  ['islamicc', 'islamic-civil'],
 ]);
 
 /** CanonicalizeCalendar */
 export function canonicalizeCalendar(id: string): string {
   const lower = id.replace(/[A-Z]/g, (c) => c.toLowerCase());
-  if (!CALENDARS.has(lower)) throw new RangeError(`Unsupported calendar: ${id}`);
-  return lower;
+  const canonical = ALIASES.get(lower) ?? lower;
+  if (!CALENDARS.has(canonical)) throw new RangeError(`Unsupported calendar: ${id}`);
+  return canonical;
 }
 
 /** The calendar of an identifier that has already been through canonicalizeCalendar() */
 export const getCalendar = (id: string): Calendar => CALENDARS.get(id)!;
 
-export const calendarYear = (date: ISODate, calendar: string): number => date.year + getCalendar(calendar).yearOffset;
-
 /** The era of a date and its year in it, if the calendar has eras */
 export function eraOf(date: ISODate, calendar: string): { era: string; eraYear: number } | undefined {
   const era = getCalendar(calendar).eras?.find(({ start }) => !start || compareISODate(start, date) <= 0);
   if (!era) return undefined;
-  const year = calendarYear(date, calendar);
+  const { year } = getCalendar(calendar).years.fromISO(date);
   return { era: era.name, eraYear: era.origin === 'backwards' ? 1 - year : year - era.origin };
 }
 

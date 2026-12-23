@@ -2,7 +2,8 @@
 import { checkDateTime, toEpochNs, type ISODateTime } from './datetime.js';
 import { ZERO_DATE, roundTime, signOf, type InternalDuration } from './duration.js';
 import { checkEpochNs } from './instant.js';
-import { addDays, addToDate, compareISODate, dateUntil, toEpochDays, type ISODate, type Overflow } from './iso.js';
+import { addToDate, dateUntil } from './calendar-math.js';
+import { addDays, compareISODate, toEpochDays, type ISODate, type Overflow } from './iso.js';
 import { roundRelative, totalRelative, type Origin, type Rounding } from './relative.js';
 import { compare, divideToNumber, roundToIncrement } from './rounding.js';
 import { dateTimeAt, disambiguate, instantFor, possibleInstants, startOfDay, type Disambiguation } from './timezone.js';
@@ -11,6 +12,7 @@ import { NS_PER, isDateUnit, type FixedUnit, type Unit } from './units.js';
 export interface Zoned {
   readonly epochNs: bigint;
   readonly zone: string;
+  readonly calendar: string;
 }
 
 export type OffsetOption = 'prefer' | 'use' | 'ignore' | 'reject';
@@ -48,10 +50,10 @@ export function interpretOffset(date: ISODate, time: bigint | undefined, offset:
 }
 
 /** AddZonedDateTime: the date part moves the calendar, the time part is exact. */
-export function addZoned({ epochNs, zone }: Zoned, duration: InternalDuration, overflow: Overflow): bigint {
+export function addZoned({ epochNs, zone, calendar }: Zoned, duration: InternalDuration, overflow: Overflow): bigint {
   if (signOf(duration.date) === 0) return checkEpochNs(epochNs + duration.time);
   const local = dateTimeAt(zone, epochNs);
-  const moved = { date: addToDate(local.date, duration.date, overflow), time: local.time };
+  const moved = { date: addToDate(local.date, duration.date, calendar, overflow), time: local.time };
   checkDateTime(moved);
   return checkEpochNs(instantFor(zone, moved, 'compatible') + duration.time);
 }
@@ -59,7 +61,7 @@ export function addZoned({ epochNs, zone }: Zoned, duration: InternalDuration, o
 /** DifferenceZonedDateTime */
 function differenceZoned(one: Zoned, twoNs: bigint, start: ISODateTime, largestUnit: 'year' | 'month' | 'week' | 'day',
 ): InternalDuration {
-  const { epochNs: oneNs, zone } = one;
+  const { epochNs: oneNs, zone, calendar } = one;
   if (oneNs === twoNs) return { date: ZERO_DATE, time: 0n };
   const end = dateTimeAt(zone, twoNs);
   if (compareISODate(start.date, end.date) === 0) return { date: ZERO_DATE, time: twoNs - oneNs };
@@ -69,7 +71,7 @@ function differenceZoned(one: Zoned, twoNs: bigint, start: ISODateTime, largestU
   for (let days = compare(end.time, start.time) === sign ? 1 : 0; days <= maxCorrection; days++) {
     const date = addDays(end.date, days * sign);
     const time = twoNs - instantFor(zone, { date, time: start.time }, 'compatible');
-    if (compare(time, 0n) !== sign) return { date: dateUntil(start.date, date, largestUnit), time };
+    if (compare(time, 0n) !== sign) return { date: dateUntil(start.date, date, calendar, largestUnit), time };
   }
   throw new Error('temporalito: unreachable, a day correction always succeeds');
 }

@@ -1,7 +1,8 @@
 /** A date and a time of day, with no time zone. */
 import type { InternalDuration } from './duration.js';
 import { MAX_EPOCH_NS } from './instant.js';
-import { addDays, addToDate, compareISODate, toEpochDays, type ISODate, type Overflow } from './iso.js';
+import { addToDate } from './calendar-math.js';
+import { addDays, compareISODate, toEpochDays, type ISODate, type Overflow } from './iso.js';
 import { abs, compare } from './rounding.js';
 import { splitDays } from './time.js';
 import { NS_PER } from './units.js';
@@ -33,7 +34,8 @@ export function balanceDateTime(date: ISODate, ns: bigint): ISODateTime {
 }
 
 /** Expects a duration whose days are already part of its time. */
-export function addToDateTime(start: ISODateTime, duration: InternalDuration, overflow: Overflow): ISODateTime {
+export function addToDateTime(start: ISODateTime, duration: InternalDuration, calendar: string,
+  overflow: Overflow): ISODateTime {
   const { days, time } = splitDays(start.time + duration.time);
-  return { date: addToDate(start.date, { ...duration.date, days }, overflow), time };
+  return { date: addToDate(start.date, { ...duration.date, days }, calendar, overflow), time };
 }

@@ -2,10 +2,11 @@ import { canonicalizeCalendar } from '../core/calendars.js';
 import { toEpochNs } from '../core/datetime.js';
 import { ZERO_DURATION, fromInternal, negate, toInternal } from '../core/duration.js';
 import {
-  addToDate, compareISODate, dateUntil, formatISODate, isValidISODate, isWithinLimits, isYearMonthWithinLimits,
+  compareISODate, formatISODate, isValidISODate, isWithinLimits, isYearMonthWithinLimits,
   type ISODate,
 } from '../core/iso.js';
 import { parsePlainYearMonth } from '../core/parse.js';
+import { addToDate, dateUntil } from '../core/calendar-math.js';
 import { plainOrigin, roundRelative } from '../core/relative.js';
 import { negateRoundingMode } from '../core/rounding.js';
 import {
@@ -15,7 +16,7 @@ import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCal
 import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_FIELDS, YEAR_MONTH_FIELDS, YEAR_MONTH_GETTERS, dateFromFields, defineGetters, mergeDate, nameClass, readFields,
-  readSomeFields, toFields, yearMonthFromFields, type YearMonthGetters,
+  readSomeFields, toYearMonthFields, yearMonthFromFields, type YearMonthGetters,
 } from './fields.js';
 import { createPlainDate, type PlainDate } from './plain-date.js';
 import { NOON, formatPlain } from './locale.js';
@@ -52,12 +53,12 @@ function toYearMonth(item: unknown, options: unknown = undefined): Slots {
   const parsed = parsePlainYearMonth(item);
   const calendar = canonicalizeCalendar(parsed.calendar ?? 'iso8601');
   getOverflow(options);
-  return { date: yearMonthFromFields(toFields({ ...parsed, day: 1 }, calendar), calendar, 'constrain'), calendar };
+  return { date: yearMonthFromFields(toYearMonthFields(parsed.date, calendar), calendar, 'constrain'), calendar };
 }
 
 /** The first day of the month, which arithmetic starts from. The earliest month has none. */
-function firstDay({ year, month }: ISODate): ISODate {
-  const date = { year, month, day: 1 };
+function firstDay(month: ISODate, calendar: string): ISODate {
+  const date = yearMonthFromFields(toYearMonthFields(month, calendar), calendar, 'constrain');
   if (!isWithinLimits(date)) throw new RangeError('Date is out of range');
   return date;
 }
@@ -71,7 +72,7 @@ function addDuration({ date, calendar }: Slots, duration: unknown, options: unkn
   if (weeks !== 0 || days !== 0 || internal.time !== 0n) {
     throw new RangeError('Only years and months can be added to a Temporal.PlainYearMonth');
   }
-  return createPlainYearMonth(addToDate(firstDay(date), internal.date, overflow), calendar);
+  return createPlainYearMonth(addToDate(firstDay(date, calendar), internal.date, calendar, overflow), calendar);
 }
 
 /** DifferenceTemporalPlainYearMonth */
@@ -80,12 +81,12 @@ function difference({ date, calendar }: Slots, item: unknown, options: unknown, 
   if (other.calendar !== calendar) throw new RangeError('Calendars do not match');
   const settings = getDifferenceSettings(options, 'year-month', 'month', 'year');
   if (compareISODate(date, other.date) === 0) return createDuration(ZERO_DURATION);
-  const start = firstDay(date);
-  const end = firstDay(other.date);
-  let duration = { date: dateUntil(start, end, settings.largestUnit as 'year' | 'month'), time: 0n };
+  const start = firstDay(date, calendar);
+  const end = firstDay(other.date, calendar);
+  let duration = { date: dateUntil(start, end, calendar, settings.largestUnit as 'year' | 'month'), time: 0n };
   if (settings.smallestUnit !== 'month' || settings.increment !== 1) {
     const mode = since ? negateRoundingMode(settings.mode) : settings.mode;
-    duration = roundRelative(duration, plainOrigin({ date: start, time: 0n }), toEpochNs({ date: end, time: 0n }), { ...settings, mode });
+    duration = roundRelative(duration, plainOrigin({ date: start, time: 0n }, calendar), toEpochNs({ date: end, time: 0n }), { ...settings, mode });
   }
   const fields = fromInternal(duration, 'day');
   return createDuration(since ? negate(fields) : fields);
@@ -144,7 +145,7 @@ export class PlainYearMonth {
   with(yearMonthLike: Api.PartialTemporalLike<Api.YearMonthLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
     const { date, calendar } = this.#slots;
     checkPartial(yearMonthLike);
-    const fields = mergeDate(toFields(date, calendar), readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS, calendar));
+    const fields = mergeDate(toYearMonthFields(date, calendar), readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS, calendar));
     return createPlainYearMonth(yearMonthFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 
@@ -178,7 +179,7 @@ export class PlainYearMonth {
     const { date, calendar } = this.#slots;
     if (!isObject(item)) throw new TypeError('Expected an object with a day');
     const { day } = readFields<{ day?: number }>(item, { day: DATE_FIELDS.day }, calendar);
-    return createPlainDate(dateFromFields({ ...toFields(date, calendar), day }, calendar, 'constrain'), calendar);
+    return createPlainDate(dateFromFields({ ...toYearMonthFields(date, calendar), day }, calendar, 'constrain'), calendar);
   }
 
   toString(options: Api.PlainDateToStringOptions | undefined = undefined): string {

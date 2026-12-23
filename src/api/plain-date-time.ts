@@ -94,7 +94,7 @@ function addDuration({ dateTime, calendar }: DateTimeSlots, duration: unknown, o
   const fields = toDurationFields(duration);
   const overflow = getOverflow(options);
   const internal = toInternalWith24HourDays(sign < 0 ? negate(fields) : fields);
-  return createPlainDateTime(addToDateTime(dateTime, internal, overflow), calendar);
+  return createPlainDateTime(addToDateTime(dateTime, internal, calendar, overflow), calendar);
 }
 
 /** DifferenceTemporalPlainDateTime */
@@ -103,7 +103,7 @@ function difference({ dateTime, calendar }: DateTimeSlots, item: unknown, option
   if (other.calendar !== calendar) throw new RangeError('Calendars do not match');
   const settings = getDifferenceSettings(options, 'datetime', 'nanosecond', 'day');
   const mode = since ? negateRoundingMode(settings.mode) : settings.mode;
-  const duration = differenceWithRounding(dateTime, other.dateTime, { ...settings, mode });
+  const duration = differenceWithRounding(dateTime, other.dateTime, calendar, { ...settings, mode });
   const fields = fromInternal(duration, settings.largestUnit);
   return createDuration(since ? negate(fields) : fields);
 }
