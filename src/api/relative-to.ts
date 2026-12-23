@@ -1,9 +1,10 @@
 /** GetTemporalRelativeToOption */
+import { canonicalizeCalendar } from '../core/calendars.js';
 import type { ISODate } from '../core/iso.js';
 import { isWithinLimits } from '../core/iso.js';
 import { parseDateTime } from '../core/parse.js';
 import type { Zoned } from '../core/zoned.js';
-import { canonicalizeCalendar, isObject } from './abstract-ops.js';
+import { isObject } from './abstract-ops.js';
 import { bagCalendar } from './calendar.js';
 import { dateFromFields, readFields } from './fields.js';
 import { plainDateSlots } from './plain-date.js';
@@ -25,11 +26,11 @@ export function getRelativeTo(options: Record<PropertyKey, unknown>): RelativeTo
     if (zoned) return { zoned };
     const own = plainDateSlots(value) ?? plainDateTimeSlots(value);
     if (own) return { date: own.date };
-    bagCalendar(value);
-    const fields = readFields(value, ZONED_FIELDS);
+    const calendar = bagCalendar(value);
+    const fields = readFields(value, ZONED_FIELDS, calendar);
     const zone = fields.timeZone;
-    if (zone === undefined) return { date: dateFromFields(fields, 'constrain') };
-    return { zoned: { zone, epochNs: zonedFromFields(fields, zone, 'constrain', 'compatible', 'reject') } };
+    if (zone === undefined) return { date: dateFromFields(fields, calendar, 'constrain') };
+    return { zoned: { zone, epochNs: zonedFromFields(fields, zone, calendar, 'constrain', 'compatible', 'reject') } };
   }
   if (typeof value !== 'string') throw new TypeError('relativeTo must be a string or an object');
   const parsed = parseDateTime(value);

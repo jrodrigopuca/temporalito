@@ -1,3 +1,4 @@
+import { canonicalizeCalendar } from '../core/calendars.js';
 import { toEpochNs } from '../core/datetime.js';
 import { ZERO_DURATION, fromInternal, negate, toInternal } from '../core/duration.js';
 import {
@@ -8,7 +9,7 @@ import { parsePlainYearMonth } from '../core/parse.js';
 import { plainOrigin, roundRelative } from '../core/relative.js';
 import { negateRoundingMode } from '../core/rounding.js';
 import {
-  canonicalizeCalendar, getDifferenceSettings, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation,
+  getDifferenceSettings, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation,
 } from './abstract-ops.js';
 import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, type ShowCalendar } from './calendar.js';
 import { createDuration, toDurationFields, type Duration } from './duration.js';
@@ -44,14 +45,14 @@ function toYearMonth(item: unknown, options: unknown = undefined): Slots {
       return own;
     }
     const calendar = bagCalendar(item);
-    const fields = readFields(item, YEAR_MONTH_FIELDS);
-    return { date: yearMonthFromFields(fields, getOverflow(options)), calendar };
+    const fields = readFields(item, YEAR_MONTH_FIELDS, calendar);
+    return { date: yearMonthFromFields(fields, calendar, getOverflow(options)), calendar };
   }
   if (typeof item !== 'string') throw new TypeError('Expected a string or an object');
   const parsed = parsePlainYearMonth(item);
   const calendar = canonicalizeCalendar(parsed.calendar ?? 'iso8601');
   getOverflow(options);
-  return { date: yearMonthFromFields(parsed, 'constrain'), calendar };
+  return { date: yearMonthFromFields({ year: parsed.year, month: parsed.month }, calendar, 'constrain'), calendar };
 }
 
 /** The first day of the month, which arithmetic starts from. The earliest month has none. */
@@ -106,7 +107,7 @@ export class PlainYearMonth {
   static {
     getSlots = (value) => (#slots in value ? value.#slots : undefined);
     nameClass(this, 'PlainYearMonth');
-    defineGetters(this.prototype, YEAR_MONTH_GETTERS, (self) => (self as PlainYearMonth).#slots.date);
+    defineGetters(this.prototype, YEAR_MONTH_GETTERS, (self) => (self as PlainYearMonth).#slots);
   }
 
   declare readonly [Symbol.toStringTag]: 'Temporal.PlainYearMonth';
@@ -143,8 +144,8 @@ export class PlainYearMonth {
   with(yearMonthLike: Api.PartialTemporalLike<Api.YearMonthLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
     const { date, calendar } = this.#slots;
     checkPartial(yearMonthLike);
-    const fields = mergeDate(date, readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS));
-    return createPlainYearMonth(yearMonthFromFields(fields, getOverflow(options)), calendar);
+    const fields = mergeDate(date, readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS, calendar));
+    return createPlainYearMonth(yearMonthFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 
   add(duration: Api.DurationLike, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
@@ -176,8 +177,8 @@ export class PlainYearMonth {
   toPlainDate(item: Api.PlainYearMonthToPlainDateOptions): PlainDate {
     const { date, calendar } = this.#slots;
     if (!isObject(item)) throw new TypeError('Expected an object with a day');
-    const { day } = readFields<{ day?: number }>(item, { day: DATE_FIELDS.day });
-    return createPlainDate(dateFromFields({ year: date.year, month: date.month, day }, 'constrain'), calendar);
+    const { day } = readFields<{ day?: number }>(item, { day: DATE_FIELDS.day }, calendar);
+    return createPlainDate(dateFromFields({ year: date.year, month: date.month, day }, calendar, 'constrain'), calendar);
   }
 
   toString(options: Api.PlainDateToStringOptions | undefined = undefined): string {
@@ -189,8 +190,8 @@ export class PlainYearMonth {
     locales: Intl.LocalesArgument = undefined,
     options: Intl.DateTimeFormatOptions | undefined = undefined,
   ): string {
-    const { date } = this.#slots;
-    return formatPlain('yearMonth', { date, time: NOON }, locales, options);
+    const { date, calendar } = this.#slots;
+    return formatPlain('yearMonth', { date, time: NOON }, calendar, locales, options);
   }
 
   toJSON(): string {

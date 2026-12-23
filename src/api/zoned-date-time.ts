@@ -1,3 +1,4 @@
+import { canonicalizeCalendar } from '../core/calendars.js';
 import { balanceDateTime, type ISODateTime } from '../core/datetime.js';
 import { ZERO_DURATION, fromInternal, negate, toInternal } from '../core/duration.js';
 import { checkEpochNs } from '../core/instant.js';
@@ -18,7 +19,7 @@ import {
   addZoned, differenceZonedWithRounding, interpretOffset, type OffsetOption, type Zoned,
 } from '../core/zoned.js';
 import {
-  canonicalizeCalendar, foreignCalendarId, foreignTimeZoneId, getDifferenceSettings, getFractionalDigits,
+  foreignCalendarId, foreignTimeZoneId, getDifferenceSettings, getFractionalDigits,
   getOptionsObject, getOverflow, getRoundingMode, getStringOption, getUnitOption, isObject, optionsOrShorthand,
   toOffsetString, toPrecision,
 } from './abstract-ops.js';
@@ -96,8 +97,8 @@ export const ZONED_FIELDS = { ...BEFORE_OFFSET, offset: toOffsetString, second, 
 
 /** The instant that a bag stands for. */
 export function zonedFromFields(fields: DateFields & PartialTime & { offset?: string }, zone: string,
-  overflow: Overflow, disambiguation: Disambiguation, offsetOption: OffsetOption): bigint {
-  const date = dateFromFields(fields, overflow);
+  calendar: string, overflow: Overflow, disambiguation: Disambiguation, offsetOption: OffsetOption): bigint {
+  const date = dateFromFields(fields, calendar, overflow);
   const time = timeToNs(regulateTime(completeTime(fields), overflow));
   const offset = fields.offset === undefined ? undefined : { ns: parseOffset(fields.offset), inMinutes: false };
   return interpretOffset(date, time, offset, zone, disambiguation, offsetOption);
@@ -124,11 +125,11 @@ function toZoned(item: unknown, options: unknown = undefined): Slots {
       return existing;
     }
     const calendar = bagCalendar(item);
-    const fields = readFields(item, ZONED_FIELDS);
+    const fields = readFields(item, ZONED_FIELDS, calendar);
     const zone = fields.timeZone;
     if (zone === undefined) throw new TypeError('Missing field: timeZone');
     const { overflow, disambiguation, offset } = getZonedOptions(options, 'reject');
-    return { epochNs: zonedFromFields(fields, zone, overflow, disambiguation, offset), zone, calendar };
+    return { epochNs: zonedFromFields(fields, zone, calendar, overflow, disambiguation, offset), zone, calendar };
   }
   if (typeof item !== 'string') throw new TypeError('Expected a string or an object');
   const parsed = parseDateTime(item);
@@ -181,7 +182,7 @@ export class ZonedDateTime {
       return (self.#local ??= dateTimeAt(self.#slots.zone, self.#slots.epochNs));
     };
     nameClass(this, 'ZonedDateTime');
-    defineGetters(this.prototype, DATE_GETTERS, (self) => getLocal(self).date);
+    defineGetters(this.prototype, DATE_GETTERS, (self) => ({ ...getLocal(self), calendar: getSlots(self)!.calendar }));
     defineGetters(this.prototype, TIME_GETTERS, (self) => nsToTime(getLocal(self).time));
   }
 
@@ -239,14 +240,14 @@ export class ZonedDateTime {
     const { zone, epochNs, calendar } = this.#slots;
     checkPartial(like);
     const local = getLocal(this);
-    const changes = readSomeFields(like, LOCAL_FIELDS);
+    const changes = readSomeFields(like, LOCAL_FIELDS, calendar);
     const { overflow, disambiguation, offset } = getZonedOptions(options, 'prefer');
     const fields = {
       ...mergeDate(local.date, changes),
       ...completeTime(changes, nsToTime(local.time)),
       offset: changes.offset ?? formatOffset(offsetAt(zone, epochNs)),
     };
-    return createZonedDateTime(zonedFromFields(fields, zone, overflow, disambiguation, offset), zone, calendar);
+    return createZonedDateTime(zonedFromFields(fields, zone, calendar, overflow, disambiguation, offset), zone, calendar);
   }
 
   /** The start of the day unless a time is given */
@@ -375,8 +376,8 @@ export class ZonedDateTime {
     locales: Intl.LocalesArgument = undefined,
     options: Api.ZonedDateTimeToLocaleStringOptions | undefined = undefined,
   ): string {
-    const { epochNs, zone } = this.#slots;
-    return formatExact(epochNs, zone, locales, options);
+    const { epochNs, zone, calendar } = this.#slots;
+    return formatExact(epochNs, zone, calendar, locales, options);
   }
 
   toJSON(): string {

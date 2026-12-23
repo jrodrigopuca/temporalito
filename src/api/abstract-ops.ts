@@ -200,12 +200,6 @@ export function getSecondsPrecision(options: Record<PropertyKey, unknown>): { pr
   return { precision: toPrecision(seconds), mode: seconds.mode };
 }
 
-export function canonicalizeCalendar(id: string): string {
-  const lower = id.replace(/[A-Z]/g, (c) => c.toLowerCase());
-  if (lower !== 'iso8601') throw new RangeError(`Unsupported calendar: ${id}`);
-  return lower;
-}
-
 /**
  * Reads a getter that Temporal classes define on their prototype, from an object made by
  * ANOTHER implementation (native, another polyfill, another copy of this one). Treating those

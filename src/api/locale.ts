@@ -73,21 +73,25 @@ const format = (epochNs: bigint, locales: unknown, options: Options): string =>
 /** The time to give to dates */
 export const NOON = 12n * NS_PER.hour;
 
+function checkCalendar(formatter: Intl.DateTimeFormat, calendar: string, isConvertible: boolean): void {
+  const shown = formatter.resolvedOptions().calendar;
+  if (calendar === shown || (isConvertible && calendar === 'iso8601')) return;
+  throw new RangeError(`Cannot show in the ${shown} calendar what is in the ${calendar} calendar`);
+}
+
 /** For the plain classes */
-export function formatPlain(kind: keyof typeof KINDS, value: ISODateTime, locales: unknown, options: unknown): string {
+export function formatPlain(kind: keyof typeof KINDS, value: ISODateTime, calendar: string, locales: unknown,
+  options: unknown): string {
   const given = copyOptions(options);
   const isTime = kind === 'time';
   const { shows, defaults }: Kind = KINDS[kind];
 
   // Validates all the options, also those that will not be used
   const base = new Intl.DateTimeFormat(locales as string, given as Intl.DateTimeFormatOptions);
-  const { calendar } = base.resolvedOptions();
   if (given['timeStyle'] !== undefined && !isTime && kind !== 'dateTime') throw new TypeError('A date has no timeStyle');
   if (given['dateStyle'] !== undefined && isTime) throw new TypeError('A time has no dateStyle');
-  // Without the full date, it cannot be converted to another calendar
-  if ((kind === 'yearMonth' || kind === 'monthDay') && calendar !== 'iso8601') {
-    throw new RangeError(`Cannot format it in the ${calendar} calendar without a full date: add { calendar: 'iso8601' }`);
-  }
+  // Only a full ISO date can be converted to another calendar
+  checkCalendar(base, calendar, kind !== 'yearMonth' && kind !== 'monthDay');
 
   const final: Options = { ...given, timeZone: 'UTC' };
   delete final['timeZoneName'];
@@ -115,7 +119,8 @@ export function formatPlain(kind: keyof typeof KINDS, value: ISODateTime, locale
 }
 
 /** For Instant, and for ZonedDateTime if it comes with a time zone */
-export function formatExact(epochNs: bigint, zone: string | undefined, locales: unknown, options: unknown): string {
+export function formatExact(epochNs: bigint, zone: string | undefined, calendar: string, locales: unknown,
+  options: unknown): string {
   const final = copyOptions(options);
   if (zone !== undefined) {
     if (final['timeZone'] !== undefined) throw new TypeError('The time zone is the one of the Temporal.ZonedDateTime');
@@ -125,6 +130,9 @@ export function formatExact(epochNs: bigint, zone: string | undefined, locales: 
   if (final['dateStyle'] === undefined && final['timeStyle'] === undefined && !hasAny(final, shows)) {
     setNumeric(final, defaults);
     if (zone !== undefined) final['timeZoneName'] ??= 'short';
+  }
+  if (calendar !== 'iso8601') {
+    checkCalendar(new Intl.DateTimeFormat(locales as string, final as Intl.DateTimeFormatOptions), calendar, true);
   }
   return format(epochNs, locales, final);
 }

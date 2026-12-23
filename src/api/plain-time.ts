@@ -40,7 +40,7 @@ export function toTime(item: unknown, options: unknown = undefined): bigint {
       getOverflow(options);
       return ns;
     }
-    const fields = completeTime(readSomeFields(item, TIME_FIELDS));
+    const fields = completeTime(readSomeFields(item, TIME_FIELDS, 'iso8601'));
     return timeToNs(regulateTime(fields, getOverflow(options)));
   }
   if (typeof item !== 'string') throw new TypeError('Expected a string or an object');
@@ -111,7 +111,7 @@ export class PlainTime {
   with(timeLike: Api.PartialTemporalLike<Api.TimeLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainTime {
     const time = this.#time;
     checkPartial(timeLike);
-    const fields = completeTime(readSomeFields(timeLike, TIME_FIELDS), time);
+    const fields = completeTime(readSomeFields(timeLike, TIME_FIELDS, 'iso8601'), time);
     return createPlainTime(timeToNs(regulateTime(fields, getOverflow(options))));
   }
 
@@ -149,7 +149,7 @@ export class PlainTime {
     options: Intl.DateTimeFormatOptions | undefined = undefined,
   ): string {
     const time = timeToNs(this.#time);
-    return formatPlain('time', { date: { year: 1970, month: 1, day: 1 }, time }, locales, options);
+    return formatPlain('time', { date: { year: 1970, month: 1, day: 1 }, time }, 'iso8601', locales, options);
   }
 
   toJSON(): string {

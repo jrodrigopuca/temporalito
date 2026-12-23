@@ -1,6 +1,7 @@
 /** Calendar identifiers taken from arguments. */
+import { canonicalizeCalendar } from '../core/calendars.js';
 import { parseCalendarString } from '../core/parse.js';
-import { canonicalizeCalendar, foreignCalendarId, getStringOption, isObject } from './abstract-ops.js';
+import { foreignCalendarId, getStringOption, isObject } from './abstract-ops.js';
 import { plainDateSlots } from './plain-date.js';
 import { plainDateTimeSlots } from './plain-date-time.js';
 import { plainMonthDaySlots } from './plain-month-day.js';

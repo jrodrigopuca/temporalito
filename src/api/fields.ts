@@ -3,10 +3,13 @@ import {
   dayOfWeek, dayOfYear, daysInMonth, isLeapYear, isWithinLimits, isYearMonthWithinLimits,
   regulateISODate, weekOfYear, type ISODate, type Overflow,
 } from '../core/iso.js';
+import { getCalendar } from '../core/calendars.js';
 import { MIDNIGHT, type TimeFields } from '../core/time.js';
 import { toIntegerWithTruncation, toMonthCode, toPositiveInteger } from './abstract-ops.js';
 
 export interface DateFields {
+  era?: string | undefined;
+  eraYear?: number | undefined;
   year?: number | undefined;
   month?: number | undefined;
   monthCode?: string | undefined;
@@ -20,11 +23,15 @@ type Converters<T> = { readonly [K in keyof T]-?: (value: unknown) => NonNullabl
 // These tables are in alphabetical order, which is the order in which the spec reads.
 export const DATE_FIELDS: Converters<DateFields> = {
   day: toPositiveInteger,
+  era: (value) => `${value as string}`,
+  eraYear: toIntegerWithTruncation,
   month: toPositiveInteger,
   monthCode: toMonthCode,
   year: toIntegerWithTruncation,
 };
 export const YEAR_MONTH_FIELDS: Converters<YearMonthFields> = {
+  era: DATE_FIELDS.era,
+  eraYear: DATE_FIELDS.eraYear,
   month: DATE_FIELDS.month,
   monthCode: DATE_FIELDS.monthCode,
   year: DATE_FIELDS.year,
@@ -39,6 +46,8 @@ export const TIME_FIELDS: Converters<PartialTime> = {
 };
 export const DATE_TIME_FIELDS: Converters<DateFields & PartialTime> = {
   day: DATE_FIELDS.day,
+  era: DATE_FIELDS.era,
+  eraYear: DATE_FIELDS.eraYear,
   hour: TIME_FIELDS.hour,
   microsecond: TIME_FIELDS.microsecond,
   millisecond: TIME_FIELDS.millisecond,
@@ -50,32 +59,51 @@ export const DATE_TIME_FIELDS: Converters<DateFields & PartialTime> = {
   year: DATE_FIELDS.year,
 };
 
-/** Reads and converts one field at a time, in the order of the table. */
-export function readFields<T>(bag: Record<PropertyKey, unknown>, converters: Converters<T>): T {
+const toCode = (month: number): string => `M${String(month).padStart(2, '0')}`;
+
+/** Reads and converts one field at a time, in the order of the table. Eras are only for calendars that have them. */
+export function readFields<T>(bag: Record<PropertyKey, unknown>, converters: Converters<T>, calendar: string): T {
+  const { eras } = getCalendar(calendar);
   const fields: Record<string, unknown> = {};
   for (const name in converters) {
+    if (!eras && (name === 'era' || name === 'eraYear')) continue;
     const value = bag[name];
     if (value !== undefined) fields[name] = converters[name](value);
   }
   return fields as T;
 }
 
-export function readSomeFields<T>(bag: Record<PropertyKey, unknown>, converters: Converters<T>): T {
-  const fields = readFields(bag, converters);
+export function readSomeFields<T>(bag: Record<PropertyKey, unknown>, converters: Converters<T>, calendar: string): T {
+  const fields = readFields(bag, converters, calendar);
   if (Object.keys(fields as object).length === 0) throw new TypeError('None of the expected fields is present');
   return fields;
 }
 
-/** CalendarResolveFields and RegulateISODate. Missing parts of the date come from `defaults`, if they are there. */
-function resolveDate(fields: DateFields, overflow: Overflow, defaults: { year?: number; day?: number }): ISODate {
-  const { day = defaults.day, year = defaults.year, monthCode } = fields;
-  let month = fields.month;
+/** The year, which may come as an era and its year. All the missing fields are reported before any invalid value. */
+function resolveYear({ year, era, eraYear }: DateFields, calendar: string): (() => number) | undefined {
+  if ((era === undefined) !== (eraYear === undefined)) throw new TypeError('era and eraYear must be given together');
+  if (era === undefined) return year === undefined ? undefined : () => year;
+  return () => {
+    const fromEra = getCalendar(calendar).eras!.toYear(era, eraYear!);
+    if (fromEra === undefined) throw new RangeError(`Invalid era for ${calendar}: ${era}`);
+    if (year !== undefined && year !== fromEra) throw new RangeError('year does not match era and eraYear');
+    return fromEra;
+  };
+}
+
+/** CalendarResolveFields and CalendarDateToISO. Missing parts of the date come from `defaults`, if they are there. */
+function resolveDate(fields: DateFields, calendar: string, overflow: Overflow,
+  defaults: { year?: number; day?: number }): ISODate {
+  const { day = defaults.day, monthCode } = fields;
+  let { month } = fields;
+  const getYear = resolveYear(fields, calendar);
   if (day === undefined) throw new TypeError('Missing field: day');
-  if (year === undefined) throw new TypeError('Missing field: year');
+  if (getYear === undefined && defaults.year === undefined) throw new TypeError('Missing field: year');
   if (month === undefined && monthCode === undefined) throw new TypeError('Missing field: month or monthCode');
+  const year = getYear ? getYear() : defaults.year!;
   if (monthCode !== undefined) {
     const fromCode = Number(monthCode.slice(1, 3));
-    if (monthCode.length !== 3 || fromCode > 12) throw new RangeError(`Invalid monthCode for iso8601: ${monthCode}`);
+    if (monthCode.length !== 3 || fromCode > 12) throw new RangeError(`Invalid monthCode for ${calendar}: ${monthCode}`);
     if (month !== undefined && month !== fromCode) throw new RangeError('month and monthCode do not match');
     month = fromCode;
   }
@@ -83,15 +111,15 @@ function resolveDate(fields: DateFields, overflow: Overflow, defaults: { year?: 
 }
 
 /** CalendarDateFromFields */
-export function dateFromFields(fields: DateFields, overflow: Overflow): ISODate {
-  const date = resolveDate(fields, overflow, {});
+export function dateFromFields(fields: DateFields, calendar: string, overflow: Overflow): ISODate {
+  const date = resolveDate(fields, calendar, overflow, {});
   if (!isWithinLimits(date)) throw new RangeError('Date is out of range');
   return date;
 }
 
 /** CalendarYearMonthFromFields: the first day of the month */
-export function yearMonthFromFields({ year, month, monthCode }: DateFields, overflow: Overflow): ISODate {
-  const date = resolveDate({ year, month, monthCode }, overflow, { day: 1 });
+export function yearMonthFromFields(fields: YearMonthFields, calendar: string, overflow: Overflow): ISODate {
+  const date = resolveDate({ ...fields, day: 1 }, calendar, overflow, {});
   if (!isYearMonthWithinLimits(date)) throw new RangeError('Month is out of range');
   return date;
 }
@@ -100,14 +128,25 @@ export function yearMonthFromFields({ year, month, monthCode }: DateFields, over
 export const REFERENCE_YEAR = 1972;
 
 /** CalendarMonthDayFromFields. A year only serves to check the day. */
-export function monthDayFromFields(fields: DateFields, overflow: Overflow): ISODate {
-  return { ...resolveDate(fields, overflow, { year: REFERENCE_YEAR }), year: REFERENCE_YEAR };
+export function monthDayFromFields(fields: DateFields, calendar: string, overflow: Overflow): ISODate {
+  const isISO = calendar === 'iso8601';
+  // In other calendars the number of a month could depend on the year, so it needs one. Its code does not.
+  const defaults = isISO || fields.month === undefined ? { year: REFERENCE_YEAR } : {};
+  const date = resolveDate(fields, calendar, overflow, defaults);
+  if (!isISO && (date.year < -271821 || date.year > 275760)) throw new RangeError('Date is out of range');
+  return { ...date, year: REFERENCE_YEAR };
 }
 
-/** Overrides date fields; giving either month or monthCode replaces both. */
-export function mergeDate<T extends DateFields>({ year, month, day }: ISODate, changes: T): T & DateFields {
-  const hasMonth = changes.month !== undefined || changes.monthCode !== undefined;
-  return { year, day, ...(hasMonth ? {} : { month }), ...changes };
+const isGiven = (...values: unknown[]): boolean => values.some((value) => value !== undefined);
+
+/** CalendarMergeFields: some fields replace others that say the same, such as month and monthCode. */
+export function mergeDate<T extends DateFields>({ year, month, day }: Partial<ISODate>, changes: T): T & DateFields {
+  return {
+    day,
+    ...(isGiven(changes.year, changes.era, changes.eraYear) ? {} : { year }),
+    ...(isGiven(changes.month, changes.monthCode) ? {} : { monthCode: month === undefined ? undefined : toCode(month) }),
+    ...changes,
+  };
 }
 
 export function completeTime(fields: PartialTime, base: TimeFields = MIDNIGHT): TimeFields {
@@ -139,28 +178,34 @@ export type MonthDayGetters = Pick<DateGetters, 'monthCode' | 'day'>;
 
 type Getters<Slot, T> = { readonly [K in keyof T]: (slot: Slot) => T[K] };
 
-export const DATE_GETTERS: Getters<ISODate, DateGetters> = {
-  era: () => undefined,
-  eraYear: () => undefined,
-  year: (date) => date.year,
-  month: (date) => date.month,
-  monthCode: (date) => `M${String(date.month).padStart(2, '0')}`,
-  day: (date) => date.day,
-  dayOfWeek,
-  dayOfYear,
-  weekOfYear: (date) => weekOfYear(date).week,
-  yearOfWeek: (date) => weekOfYear(date).year,
+/** What the getters of dates need */
+export interface CalendarDate {
+  readonly date: ISODate;
+  readonly calendar: string;
+}
+
+export const DATE_GETTERS: Getters<CalendarDate, DateGetters> = {
+  era: ({ date, calendar }) => getCalendar(calendar).eras?.fromYear(date.year).era,
+  eraYear: ({ date, calendar }) => getCalendar(calendar).eras?.fromYear(date.year).eraYear,
+  year: ({ date }) => date.year,
+  month: ({ date }) => date.month,
+  monthCode: ({ date }) => toCode(date.month),
+  day: ({ date }) => date.day,
+  dayOfWeek: ({ date }) => dayOfWeek(date),
+  dayOfYear: ({ date }) => dayOfYear(date),
+  weekOfYear: ({ date, calendar }) => (getCalendar(calendar).hasWeekNumbers ? weekOfYear(date).week : undefined),
+  yearOfWeek: ({ date, calendar }) => (getCalendar(calendar).hasWeekNumbers ? weekOfYear(date).year : undefined),
   daysInWeek: () => 7,
-  daysInMonth: (date) => daysInMonth(date.year, date.month),
-  daysInYear: (date) => (isLeapYear(date.year) ? 366 : 365),
+  daysInMonth: ({ date }) => daysInMonth(date.year, date.month),
+  daysInYear: ({ date }) => (isLeapYear(date.year) ? 366 : 365),
   monthsInYear: () => 12,
-  inLeapYear: (date) => isLeapYear(date.year),
+  inLeapYear: ({ date }) => isLeapYear(date.year),
 };
 const { era, eraYear, year, month, monthCode, day, daysInYear, daysInMonth: inMonth, monthsInYear, inLeapYear } = DATE_GETTERS;
-export const YEAR_MONTH_GETTERS: Getters<ISODate, YearMonthGetters> = {
+export const YEAR_MONTH_GETTERS: Getters<CalendarDate, YearMonthGetters> = {
   era, eraYear, year, month, monthCode, daysInYear, daysInMonth: inMonth, monthsInYear, inLeapYear,
 };
-export const MONTH_DAY_GETTERS: Getters<ISODate, MonthDayGetters> = { monthCode, day };
+export const MONTH_DAY_GETTERS: Getters<CalendarDate, MonthDayGetters> = { monthCode, day };
 export const TIME_GETTERS: Getters<TimeFields, TimeFields> = {
   hour: (time) => time.hour,
   minute: (time) => time.minute,

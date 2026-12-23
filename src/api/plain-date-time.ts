@@ -1,3 +1,4 @@
+import { canonicalizeCalendar } from '../core/calendars.js';
 import {
   addToDateTime, balanceDateTime, checkDateTime, compareDateTime, type ISODateTime,
 } from '../core/datetime.js';
@@ -13,7 +14,7 @@ import {
 import { instantFor, type Disambiguation } from '../core/timezone.js';
 import type { Unit } from '../core/units.js';
 import {
-  canonicalizeCalendar, checkIncrement, checkUnit, getDifferenceSettings, getOptionsObject, getOverflow,
+  checkIncrement, checkUnit, getDifferenceSettings, getOptionsObject, getOverflow,
   getRoundingIncrement, getRoundingMode, getSecondsPrecision, getUnitOption, isObject, optionsOrShorthand,
   toIntegerWithTruncation,
 } from './abstract-ops.js';
@@ -72,9 +73,9 @@ function toDateTime(item: unknown, options: unknown = undefined): { dateTime: IS
       dateTime = { date: plainDate.date, time: 0n };
     } else {
       calendar = bagCalendar(item);
-      const fields = readFields(item, DATE_TIME_FIELDS);
+      const fields = readFields(item, DATE_TIME_FIELDS, calendar);
       const overflow = getOverflow(options);
-      const date = dateFromFields(fields, overflow);
+      const date = dateFromFields(fields, calendar, overflow);
       dateTime = { date, time: timeToNs(regulateTime(completeTime(fields), overflow)) };
     }
   } else {
@@ -129,7 +130,7 @@ export class PlainDateTime {
   static {
     getSlots = (value) => (#slots in value ? value.#slots : undefined);
     nameClass(this, 'PlainDateTime');
-    defineGetters(this.prototype, DATE_GETTERS, (self) => (self as PlainDateTime).#slots.date);
+    defineGetters(this.prototype, DATE_GETTERS, (self) => (self as PlainDateTime).#slots);
     defineGetters(this.prototype, TIME_GETTERS, (self) => nsToTime((self as PlainDateTime).#slots.dateTime.time));
   }
 
@@ -175,9 +176,9 @@ export class PlainDateTime {
   with(dateTimeLike: Api.PartialTemporalLike<Api.DateTimeLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainDateTime {
     const { dateTime, calendar } = this.#slots;
     checkPartial(dateTimeLike);
-    const changes = readSomeFields(dateTimeLike, DATE_TIME_FIELDS);
+    const changes = readSomeFields(dateTimeLike, DATE_TIME_FIELDS, calendar);
     const overflow = getOverflow(options);
-    const date = dateFromFields(mergeDate(dateTime.date, changes), overflow);
+    const date = dateFromFields(mergeDate(dateTime.date, changes), calendar, overflow);
     const time = regulateTime(completeTime(changes, nsToTime(dateTime.time)), overflow);
     return createPlainDateTime({ date, time: timeToNs(time) }, calendar);
   }
@@ -257,8 +258,8 @@ export class PlainDateTime {
     locales: Intl.LocalesArgument = undefined,
     options: Intl.DateTimeFormatOptions | undefined = undefined,
   ): string {
-    const { dateTime } = this.#slots;
-    return formatPlain('dateTime', dateTime, locales, options);
+    const { dateTime, calendar } = this.#slots;
+    return formatPlain('dateTime', dateTime, calendar, locales, options);
   }
 
   toJSON(): string {

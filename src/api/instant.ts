@@ -153,7 +153,7 @@ export class Instant {
     locales: Intl.LocalesArgument = undefined,
     options: Intl.DateTimeFormatOptions | undefined = undefined,
   ): string {
-    return formatExact(this.#epochNs, undefined, locales, options);
+    return formatExact(this.#epochNs, undefined, 'iso8601', locales, options);
   }
 
   toJSON(): string {

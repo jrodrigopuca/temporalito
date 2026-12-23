@@ -136,22 +136,33 @@ export function parsePlainTime(text: string): TimeFields {
   return time;
 }
 
+/** Without the complete date, only ISO 8601 makes sense. */
+function readPartialCalendar(annotations: string): string | undefined {
+  const calendar = readCalendar(annotations);
+  if (calendar !== undefined && !/^iso8601$/i.test(calendar)) {
+    throw new RangeError(`The ${calendar} calendar needs a complete date, such as 2024-07-01[u-ca=${calendar}]`);
+  }
+  return calendar;
+}
+
 /** Also takes a complete date, whose day is dropped. */
 export function parsePlainYearMonth(text: string): { year: number; month: number; calendar: string | undefined } {
   const match = YEAR_MONTH.exec(text);
   if (match && match[1] !== '-000000') {
-    return { year: Number(match[1]), month: Number(match[2]), calendar: readCalendar(groupsOf(match).annotations) };
+    return { year: Number(match[1]), month: Number(match[2]), calendar: readPartialCalendar(groupsOf(match).annotations) };
   }
   const { date, calendar } = parsePlain(text, 'PlainYearMonth');
   return { year: date.year, month: date.month, calendar };
 }
 
-/** Also takes a complete date, whose year is dropped. */
-export function parsePlainMonthDay(text: string): { month: number; day: number; calendar: string | undefined } {
+/** Also takes a complete date, whose year only has to be within limits. */
+export function parsePlainMonthDay(
+  text: string,
+): { year?: number; month: number; day: number; calendar: string | undefined } {
   const match = matchMonthDay(text);
-  if (match) return { month: Number(match[1]), day: Number(match[2]), calendar: readCalendar(groupsOf(match).annotations) };
+  if (match) return { month: Number(match[1]), day: Number(match[2]), calendar: readPartialCalendar(groupsOf(match).annotations) };
   const { date, calendar } = parsePlain(text, 'PlainMonthDay');
-  return { month: date.month, day: date.day, calendar };
+  return { ...date, calendar };
 }
 
 /** The formats without a complete date: year-month, month-day and time */

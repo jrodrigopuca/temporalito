@@ -1,3 +1,4 @@
+import { canonicalizeCalendar } from '../core/calendars.js';
 import { ZERO_DURATION, fromInternal, negate, toInternalWith24HourDays } from '../core/duration.js';
 import { checkDateTime, toEpochNs } from '../core/datetime.js';
 import {
@@ -9,7 +10,7 @@ import { negateRoundingMode } from '../core/rounding.js';
 import { instantFor, startOfDay } from '../core/timezone.js';
 import { NS_PER, type DateUnit } from '../core/units.js';
 import {
-  canonicalizeCalendar, getDifferenceSettings, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation,
+  getDifferenceSettings, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation,
 } from './abstract-ops.js';
 import {
   bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, toCalendarId,
@@ -77,8 +78,8 @@ function toDateSlots(item: unknown, options: unknown = undefined): Slots {
       return own;
     }
     const calendar = bagCalendar(item);
-    const fields = readFields(item, DATE_FIELDS);
-    return { date: dateFromFields(fields, getOverflow(options)), calendar };
+    const fields = readFields(item, DATE_FIELDS, calendar);
+    return { date: dateFromFields(fields, calendar, getOverflow(options)), calendar };
   }
   if (typeof item !== 'string') throw new TypeError('Expected a string or an object');
   const parsed = parsePlainDate(item);
@@ -97,7 +98,7 @@ export class PlainDate {
   static {
     getSlots = (value) => (#slots in value ? value.#slots : undefined);
     nameClass(this, 'PlainDate');
-    defineGetters(this.prototype, DATE_GETTERS, (self) => (self as PlainDate).#slots.date);
+    defineGetters(this.prototype, DATE_GETTERS, (self) => (self as PlainDate).#slots);
   }
 
   declare readonly [Symbol.toStringTag]: 'Temporal.PlainDate';
@@ -131,8 +132,8 @@ export class PlainDate {
   with(dateLike: Api.PartialTemporalLike<Api.DateLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainDate {
     const { date, calendar } = this.#slots;
     checkPartial(dateLike);
-    const fields = mergeDate(date, readSomeFields(dateLike, DATE_FIELDS));
-    return createPlainDate(dateFromFields(fields, getOverflow(options)), calendar);
+    const fields = mergeDate(date, readSomeFields(dateLike, DATE_FIELDS, calendar));
+    return createPlainDate(dateFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 
   withCalendar(calendar: Api.CalendarLike): PlainDate {
@@ -198,8 +199,8 @@ export class PlainDate {
     locales: Intl.LocalesArgument = undefined,
     options: Intl.DateTimeFormatOptions | undefined = undefined,
   ): string {
-    const { date } = this.#slots;
-    return formatPlain('date', { date, time: NOON }, locales, options);
+    const { date, calendar } = this.#slots;
+    return formatPlain('date', { date, time: NOON }, calendar, locales, options);
   }
 
   toJSON(): string {
