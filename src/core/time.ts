@@ -22,7 +22,9 @@ export const MIDNIGHT: TimeFields = { hour: 0, minute: 0, second: 0, millisecond
 /** RegulateTime */
 export function regulateTime(time: TimeFields, overflow: Overflow): TimeFields {
   const result = { ...MIDNIGHT } as Record<TimeUnit, number>;
-  for (const unit of TIME_UNITS) {
+  // By index: iterating would be observable if someone patches Array.prototype
+  for (let i = 0; i < TIME_UNITS.length; i++) {
+    const unit = TIME_UNITS[i]!;
     result[unit] = Math.min(Math.max(time[unit], 0), TIME_MAX[unit]);
     if (overflow === 'reject' && result[unit] !== time[unit]) throw new RangeError(`Time is out of range: ${unit}`);
   }

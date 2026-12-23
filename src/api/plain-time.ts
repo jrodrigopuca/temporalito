@@ -17,6 +17,7 @@ import {
 } from './fields.js';
 import type { AssignmentOptions, DifferenceOptions } from './plain-date.js';
 import { plainDateTimeSlots, type PlainDateTime } from './plain-date-time.js';
+import { zonedLocalSlots, type ZonedDateTime } from './zoned-date-time.js';
 
 export type PlainTimeLike = PartialTime;
 export interface RoundOptions<U extends string> {
@@ -29,7 +30,7 @@ export interface TimeToStringOptions {
   smallestUnit?: Exclude<TimeUnit, 'hour'> | `${Exclude<TimeUnit, 'hour'>}s`;
   roundingMode?: RoundingMode;
 }
-type TimeArgument = PlainTime | PlainDateTime | PlainTimeLike | string;
+export type TimeArgument = PlainTime | PlainDateTime | ZonedDateTime | PlainTimeLike | string;
 
 // Assigned from inside the class, the only place that can see the private slot.
 let getSlot: (value: object) => TimeFields | undefined;
@@ -42,10 +43,10 @@ export function createPlainTime(ns: bigint): PlainTime {
 }
 
 /** ToTemporalTime, as nanoseconds since midnight */
-function toTime(item: unknown, options: unknown = undefined): bigint {
+export function toTime(item: unknown, options: unknown = undefined): bigint {
   if (isObject(item)) {
     const own = getSlot(item);
-    const ns = own ? timeToNs(own) : plainDateTimeSlots(item)?.dateTime.time;
+    const ns = own ? timeToNs(own) : (plainDateTimeSlots(item) ?? zonedLocalSlots(item))?.dateTime.time;
     if (ns !== undefined) {
       getOverflow(options);
       return ns;

@@ -2,10 +2,10 @@ import { balanceDateTime, toEpochNs } from '../core/datetime.js';
 import { ZERO_DATE, fromInternal, largestUnitOf, negate, roundTime, timeOf } from '../core/duration.js';
 import { checkEpochNs } from '../core/instant.js';
 import { formatISODate } from '../core/iso.js';
-import { formatOffset, parseInstant, parseOffset } from '../core/parse.js';
-import { compare, floorDivide, negateRoundingMode, roundAsIfPositive, roundToIncrement } from '../core/rounding.js';
+import { parseInstant, parseOffset } from '../core/parse.js';
+import { compare, floorDivide, negateRoundingMode, roundAsIfPositive } from '../core/rounding.js';
 import { formatTime, precisionStep, timeToNs, type Precision, type TimeUnit } from '../core/time.js';
-import { dateTimeAt, offsetAt } from '../core/timezone.js';
+import { dateTimeAt, formatOffsetAt } from '../core/timezone.js';
 import { NS_PER, isDateUnit, type FixedUnit } from '../core/units.js';
 import {
   checkUnit, getDifferenceSettings, getOptionsObject, getRoundingIncrement, getRoundingMode, getUnitOption, isObject,
@@ -15,21 +15,24 @@ import { createDuration, toDurationFields, type Duration, type DurationLike } fr
 import { nameClass } from './fields.js';
 import type { DifferenceOptions } from './plain-date.js';
 import type { RoundOptions, TimeToStringOptions } from './plain-time.js';
-import { toTimeZoneId } from './time-zone.js';
+import { toTimeZoneId, type TimeZoneLike } from './time-zone.js';
+import { createZonedDateTime, zonedSlots, type ZonedDateTime } from './zoned-date-time.js';
+
+type InstantArgument = Instant | ZonedDateTime | string;
 
 export interface InstantToStringOptions extends TimeToStringOptions {
-  timeZone?: string;
+  timeZone?: TimeZoneLike;
 }
 
 // Assigned from inside the class, the only place that can see the private slot.
 let getSlot: (value: object) => bigint | undefined;
 
 /** ToBigInt, which unlike BigInt() rejects numbers. No BigInt is long enough to be truncated here. */
-const toBigInt = (value: unknown): bigint => BigInt.asIntN(Number.MAX_SAFE_INTEGER, value as bigint);
+export const toBigInt = (value: unknown): bigint => BigInt.asIntN(Number.MAX_SAFE_INTEGER, value as bigint);
 
 /** ToTemporalInstant, without creating the object */
-function toInstant(item: unknown): bigint {
-  const own = isObject(item) ? getSlot(item) : undefined;
+export function toInstant(item: unknown): bigint {
+  const own = isObject(item) ? getSlot(item) ?? zonedSlots(item)?.epochNs : undefined;
   if (own !== undefined) return own;
   // Objects are read through toString(), which covers instants made by other implementations
   const { date, time, offset } = parseInstant(toPrimitiveString(item));
@@ -57,8 +60,7 @@ function difference(epochNs: bigint, item: unknown, options: unknown, since: boo
 function format(epochNs: bigint, zone: string | undefined, precision: Precision): string {
   const { date, time } =
     zone === undefined ? balanceDateTime({ year: 1970, month: 1, day: 1 }, epochNs) : dateTimeAt(zone, epochNs);
-  // The offset is shown in minutes even when the zone has seconds
-  const offset = zone === undefined ? 'Z' : formatOffset(roundToIncrement(offsetAt(zone, epochNs), NS_PER.minute, 'halfExpand'));
+  const offset = zone === undefined ? 'Z' : formatOffsetAt(zone, epochNs);
   return `${formatISODate(date)}T${formatTime(time, precision)}${offset}`;
 }
 
@@ -77,7 +79,7 @@ export class Instant {
     this.#epochNs = checkEpochNs(toBigInt(epochNanoseconds));
   }
 
-  static from(item: Instant | string): Instant {
+  static from(item: InstantArgument): Instant {
     return new Instant(toInstant(item));
   }
 
@@ -89,7 +91,7 @@ export class Instant {
     return new Instant(epochNanoseconds);
   }
 
-  static compare(one: Instant | string, two: Instant | string): -1 | 0 | 1 {
+  static compare(one: InstantArgument, two: InstantArgument): -1 | 0 | 1 {
     const a = toInstant(one);
     const b = toInstant(two);
     return compare(a, b);
@@ -110,11 +112,11 @@ export class Instant {
     return addDuration(this.#epochNs, duration, -1n);
   }
 
-  until(other: Instant | string, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
+  until(other: InstantArgument, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
     return difference(this.#epochNs, other, options, false);
   }
 
-  since(other: Instant | string, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
+  since(other: InstantArgument, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
     return difference(this.#epochNs, other, options, true);
   }
 
@@ -131,8 +133,13 @@ export class Instant {
     return new Instant(roundAsIfPositive(epochNs, step, mode));
   }
 
-  equals(other: Instant | string): boolean {
+  equals(other: InstantArgument): boolean {
     return this.#epochNs === toInstant(other);
+  }
+
+  toZonedDateTimeISO(timeZone: TimeZoneLike): ZonedDateTime {
+    const epochNs = this.#epochNs;
+    return createZonedDateTime(epochNs, toTimeZoneId(timeZone), 'iso8601');
   }
 
   /** In UTC, unless a time zone is given */

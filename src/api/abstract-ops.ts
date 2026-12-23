@@ -153,7 +153,7 @@ export function optionsOrShorthand(value: unknown, name: string): Record<Propert
 }
 
 /** GetTemporalFractionalSecondDigitsOption */
-function getFractionalDigits(options: Record<PropertyKey, unknown>): number | 'auto' {
+export function getFractionalDigits(options: Record<PropertyKey, unknown>): number | 'auto' {
   const value = options['fractionalSecondDigits'];
   if (value === undefined) return 'auto';
   if (typeof value !== 'number') {
@@ -169,7 +169,7 @@ const UNIT_PRECISION: Readonly<Partial<Record<Unit, Precision>>> = {
   minute: 'minute', second: 0, millisecond: 3, microsecond: 6, nanosecond: 9,
 };
 
-interface SecondsOptions {
+export interface SecondsOptions {
   readonly digits: number | 'auto';
   readonly mode: RoundingMode;
   readonly unit: Unit | 'auto' | undefined;

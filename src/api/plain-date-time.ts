@@ -5,11 +5,12 @@ import { fromInternal, negate, toInternalWith24HourDays } from '../core/duration
 import { formatISODate, isValidISODate } from '../core/iso.js';
 import { parsePlainDateTime } from '../core/parse.js';
 import { differenceWithRounding } from '../core/relative.js';
-import { negateRoundingMode } from '../core/rounding.js';
+import { negateRoundingMode, type RoundingMode } from '../core/rounding.js';
 import {
   formatTime, nsToTime, regulateTime, roundTimeOfDay, roundToPrecision, timeToNs, type Precision, type TimeFields,
   type TimeUnit,
 } from '../core/time.js';
+import { instantFor, type Disambiguation } from '../core/timezone.js';
 import type { Unit } from '../core/units.js';
 import {
   canonicalizeCalendar, checkIncrement, checkUnit, getDifferenceSettings, getOptionsObject, getOverflow,
@@ -29,24 +30,29 @@ import {
   type PlainDateLike,
 } from './plain-date.js';
 import {
-  createPlainTime, toTimeOrMidnight, type PlainTime, type PlainTimeLike, type RoundOptions, type TimeToStringOptions,
+  createPlainTime, toTimeOrMidnight, type PlainTime, type PlainTimeLike, type RoundOptions, type TimeArgument,
+  type TimeToStringOptions,
 } from './plain-time.js';
+import { toTimeZoneId, type TimeZoneLike } from './time-zone.js';
+import {
+  createZonedDateTime, getDisambiguation, zonedLocalSlots, type ZonedDateTime,
+} from './zoned-date-time.js';
 
 export interface PlainDateTimeLike extends PlainDateLike, PartialTime {}
 export interface PlainDateTimeToStringOptions extends TimeToStringOptions {
   calendarName?: ShowCalendar;
 }
-type DateTimeArgument = PlainDateTime | PlainDate | PlainDateTimeLike | string;
+type DateTimeArgument = PlainDateTime | PlainDate | ZonedDateTime | PlainDateTimeLike | string;
 
-interface Slots {
+export interface DateTimeSlots {
   readonly dateTime: ISODateTime;
   readonly date: ISODateTime['date'];
   readonly calendar: string;
 }
 
 // Assigned from inside the class, the only place that can see the private slots.
-let getSlots: (value: object) => Slots | undefined;
-export const plainDateTimeSlots = (value: object): Slots | undefined => getSlots(value);
+let getSlots: (value: object) => DateTimeSlots | undefined;
+export const plainDateTimeSlots = (value: object): DateTimeSlots | undefined => getSlots(value);
 
 export function createPlainDateTime({ date, time }: ISODateTime, calendar: string): PlainDateTime {
   const t = nsToTime(time);
@@ -63,7 +69,7 @@ function toDateTime(item: unknown, options: unknown = undefined): { dateTime: IS
   let dateTime: ISODateTime;
   let calendar: string;
   if (isObject(item)) {
-    const own = getSlots(item);
+    const own = getSlots(item) ?? zonedLocalSlots(item);
     if (own) {
       getOverflow(options);
       return own;
@@ -93,7 +99,7 @@ function toDateTime(item: unknown, options: unknown = undefined): { dateTime: IS
 }
 
 /** AddDurationToDateTime */
-function addDuration({ dateTime, calendar }: Slots, duration: unknown, options: unknown, sign: 1 | -1): PlainDateTime {
+function addDuration({ dateTime, calendar }: DateTimeSlots, duration: unknown, options: unknown, sign: 1 | -1): PlainDateTime {
   const fields = toDurationFields(duration);
   const overflow = getOverflow(options);
   const internal = toInternalWith24HourDays(sign < 0 ? negate(fields) : fields);
@@ -101,7 +107,7 @@ function addDuration({ dateTime, calendar }: Slots, duration: unknown, options: 
 }
 
 /** DifferenceTemporalPlainDateTime */
-function difference({ dateTime, calendar }: Slots, item: unknown, options: unknown, since: boolean): Duration {
+function difference({ dateTime, calendar }: DateTimeSlots, item: unknown, options: unknown, since: boolean): Duration {
   const other = toDateTime(item);
   if (other.calendar !== calendar) throw new RangeError('Calendars do not match');
   const settings = getDifferenceSettings(options, 'datetime', 'nanosecond', 'day');
@@ -111,11 +117,24 @@ function difference({ dateTime, calendar }: Slots, item: unknown, options: unkno
   return createDuration(since ? negate(fields) : fields);
 }
 
+/** The options of round(), for the classes with a date and a time */
+export function getRoundOptions(roundTo: unknown): { increment: number; mode: RoundingMode; unit: TimeUnit | 'day' } {
+  const options = optionsOrShorthand(roundTo, 'smallestUnit');
+  const increment = getRoundingIncrement(options);
+  const mode = getRoundingMode(options, 'halfExpand');
+  const option = getUnitOption(options, 'smallestUnit');
+  const unit = option === 'day' ? option : checkUnit(option, 'time');
+  if (!unit) throw new RangeError('smallestUnit is required');
+  if (unit === 'day' && increment !== 1) throw new RangeError('roundingIncrement must be 1 for days');
+  checkIncrement(increment, unit);
+  return { increment, mode, unit: unit as TimeUnit | 'day' };
+}
+
 export interface PlainDateTime extends DateGetters, TimeFields {}
 
 // Optional parameters are written `x = undefined` so that `length` matches the spec.
 export class PlainDateTime {
-  readonly #slots: Slots;
+  readonly #slots: DateTimeSlots;
 
   static {
     getSlots = (value) => (#slots in value ? value.#slots : undefined);
@@ -174,7 +193,7 @@ export class PlainDateTime {
   }
 
   /** Midnight unless a time is given */
-  withPlainTime(time: PlainTime | PlainDateTime | PlainTimeLike | string | undefined = undefined): PlainDateTime {
+  withPlainTime(time: TimeArgument | undefined = undefined): PlainDateTime {
     const { date, calendar } = this.#slots;
     return createPlainDateTime({ date, time: toTimeOrMidnight(time) }, calendar);
   }
@@ -204,15 +223,8 @@ export class PlainDateTime {
 
   round(roundTo: RoundOptions<'day' | TimeUnit> | 'day' | 'days' | TimeUnit | `${TimeUnit}s`): PlainDateTime {
     const { dateTime, calendar } = this.#slots;
-    const options = optionsOrShorthand(roundTo, 'smallestUnit');
-    const increment = getRoundingIncrement(options);
-    const mode = getRoundingMode(options, 'halfExpand');
-    const option = getUnitOption(options, 'smallestUnit');
-    const unit = option === 'day' ? option : checkUnit(option, 'time');
-    if (!unit) throw new RangeError('smallestUnit is required');
-    if (unit === 'day' && increment !== 1) throw new RangeError('roundingIncrement must be 1 for days');
-    checkIncrement(increment, unit);
-    const time = roundTimeOfDay(dateTime.time, increment, unit as TimeUnit | 'day', mode);
+    const { increment, mode, unit } = getRoundOptions(roundTo);
+    const time = roundTimeOfDay(dateTime.time, increment, unit, mode);
     return createPlainDateTime(balanceDateTime(dateTime.date, time), calendar);
   }
 
@@ -220,6 +232,16 @@ export class PlainDateTime {
     const { dateTime, calendar } = this.#slots;
     const that = toDateTime(other);
     return compareDateTime(dateTime, that.dateTime) === 0 && calendar === that.calendar;
+  }
+
+  toZonedDateTime(
+    timeZone: TimeZoneLike,
+    options: { disambiguation?: Disambiguation } | undefined = undefined,
+  ): ZonedDateTime {
+    const { dateTime, calendar } = this.#slots;
+    const zone = toTimeZoneId(timeZone);
+    const disambiguation = getDisambiguation(getOptionsObject(options));
+    return createZonedDateTime(instantFor(zone, dateTime, disambiguation), zone, calendar);
   }
 
   toPlainDate(): PlainDate {

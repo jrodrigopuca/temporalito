@@ -13,9 +13,9 @@ import { build } from 'esbuild';
 
 const REVISION = '3bdf15a6e251c469fea90cc613486b84272785a7';
 const ROOT = 'test/built-ins/Temporal';
-const SUITES = ['Duration', 'Instant', 'PlainDate', 'PlainDateTime', 'PlainTime'];
-const PENDING = ['Instant', 'PlainDate', 'PlainDateTime', 'PlainTime'].flatMap((name) =>
-  ['toLocaleString', 'toPlainMonthDay', 'toPlainYearMonth', 'toZonedDateTime', 'toZonedDateTimeISO'].map((method) => `${name}/prototype/${method}`));
+const SUITES = ['Duration', 'Instant', 'PlainDate', 'PlainDateTime', 'PlainTime', 'ZonedDateTime'];
+const PENDING = SUITES.filter((name) => name !== 'Duration').flatMap((name) =>
+  ['toLocaleString', 'toPlainMonthDay', 'toPlainYearMonth'].map((method) => `${name}/prototype/${method}`));
 
 const expected = new Set(readFileSync(new URL('test262-expected-failures.txt', import.meta.url), 'utf8')
   .split('\n').filter((line) => line && !line.startsWith('#')));

@@ -4,12 +4,13 @@ import { canonicalizeCalendar, foreignCalendarId, getStringOption, isObject } fr
 import { plainDateSlots } from './plain-date.js';
 import { plainDateTimeSlots } from './plain-date-time.js';
 import { plainTimeSlot } from './plain-time.js';
+import { zonedSlots } from './zoned-date-time.js';
 
 export type ShowCalendar = 'auto' | 'always' | 'never' | 'critical';
 
 /** Calendar of one of our own objects, without going through its observable getters */
 const ownCalendar = (value: object): string | undefined =>
-  plainDateSlots(value)?.calendar ?? plainDateTimeSlots(value)?.calendar;
+  plainDateSlots(value)?.calendar ?? plainDateTimeSlots(value)?.calendar ?? zonedSlots(value)?.calendar;
 
 /** For constructors, which take an identifier and nothing else */
 export function calendarArgument(value: unknown): string {

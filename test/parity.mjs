@@ -21,7 +21,9 @@ function outcome(T, run) {
 export function comparer() {
   const same = (run, label) => {
     const ours = outcome(Ours, run);
-    assert.deepEqual(ours, outcome(Native, run), label);
+    const native = outcome(Native, run);
+    if (native === 'Error') return; // An internal error of V8: Temporal only throws specific kinds
+    assert.deepEqual(ours, native, label);
     if (!/Error$/.test(ours)) same.succeeded++;
   };
   same.succeeded = 0;

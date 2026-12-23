@@ -54,8 +54,9 @@ function readCalendar(annotations: string): string | undefined {
 }
 
 function readTime(text: string): TimeFields {
-  const [whole, fraction = ''] = text.replace(/:/g, '').split(/[.,]/) as [string, string?];
-  const ns = fraction.padEnd(9, '0');
+  const parts = text.replace(/:/g, '').split(/[.,]/);
+  const whole = parts[0]!;
+  const ns = (parts[1] ?? '').padEnd(9, '0');
   return {
     hour: Number(whole.slice(0, 2)),
     minute: Number(whole.slice(2, 4)),
@@ -66,7 +67,7 @@ function readTime(text: string): TimeFields {
   };
 }
 
-interface ParsedDateTime {
+export interface ParsedDateTime {
   date: ISODate;
   time: TimeFields | undefined;
   calendar: string | undefined;
@@ -98,6 +99,8 @@ export function parseDateTime(text: string): ParsedDateTime | undefined {
     zone,
   };
 }
+
+export const isZoneId = (text: string): boolean => WHOLE_ZONE_ID.test(text);
 
 export function isOffsetString(text: string): boolean {
   return WHOLE_OFFSET.test(text);

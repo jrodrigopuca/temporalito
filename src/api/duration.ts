@@ -7,7 +7,8 @@ import { addToDateTime, type ISODateTime } from '../core/datetime.js';
 import { addToDate, toEpochDays, type ISODate } from '../core/iso.js';
 import { differenceWithRounding, differenceWithTotal } from '../core/relative.js';
 import { compare, divideToNumber, type RoundingMode } from '../core/rounding.js';
-import { NS_PER, isCalendarUnit, largerUnit, type FixedUnit, type Unit } from '../core/units.js';
+import { addZoned, differenceZonedWithRounding, differenceZonedWithTotal } from '../core/zoned.js';
+import { NS_PER, isCalendarUnit, isDateUnit, largerUnit, type FixedUnit, type Unit } from '../core/units.js';
 import {
   checkIncrement, checkUnit, getOptionsObject, getRoundingIncrement, getRoundingMode, getSecondsPrecision,
   getUnitOption, isObject, optionsOrShorthand, toIntegral,
@@ -16,11 +17,12 @@ import { nameClass } from './fields.js';
 import type { PlainDate, PlainDateLike } from './plain-date.js';
 import type { PlainDateTime } from './plain-date-time.js';
 import { getRelativeTo } from './relative-to.js';
+import type { ZonedDateTime, ZonedDateTimeLike } from './zoned-date-time.js';
 
 export type DurationLike = Partial<Record<DurationField, number>>;
 type UnitName = Unit | `${Unit}s`;
 type SecondsUnit = 'second' | 'millisecond' | 'microsecond' | 'nanosecond';
-type RelativeTo = PlainDate | PlainDateTime | PlainDateLike | string;
+type RelativeTo = PlainDate | PlainDateTime | ZonedDateTime | PlainDateLike | ZonedDateTimeLike | string;
 
 export interface DurationArithmeticOptions {
   relativeTo?: RelativeTo;
@@ -138,10 +140,14 @@ export class Duration {
     options: DurationArithmeticOptions | undefined = undefined): -1 | 0 | 1 {
     const a = toDurationFields(one);
     const b = toDurationFields(two);
-    const relativeTo = getRelativeTo(getOptionsObject(options));
+    const { date, zoned } = getRelativeTo(getOptionsObject(options));
     if (DURATION_FIELDS.every((field) => a[field] === b[field])) return 0;
-    const daysA = daysIn(a, relativeTo);
-    const daysB = daysIn(b, relativeTo);
+    if (zoned && (isDateUnit(largestUnitOf(a)) || isDateUnit(largestUnitOf(b)))) {
+      const after = (fields: DurationFields) => addZoned(zoned, toInternal(fields), 'constrain');
+      return compare(after(a), after(b));
+    }
+    const daysA = daysIn(a, date);
+    const daysB = daysIn(b, date);
     return compare(addDaysToTime(toInternal(a).time, daysA), addDaysToTime(toInternal(b).time, daysB));
   }
 
@@ -183,7 +189,7 @@ export class Duration {
     const fields = this.#fields;
     const options = optionsOrShorthand(roundTo, 'smallestUnit');
     const largestOption = getUnitOption(options, 'largestUnit');
-    const relativeTo = getRelativeTo(options);
+    const { date, zoned } = getRelativeTo(options);
     const increment = getRoundingIncrement(options);
     const mode = getRoundingMode(options, 'halfExpand');
     const smallestOption = checkUnit(getUnitOption(options, 'smallestUnit'), 'datetime');
@@ -201,8 +207,13 @@ export class Duration {
       throw new RangeError('roundingIncrement for a date unit requires largestUnit to equal smallestUnit');
     }
 
-    if (relativeTo) {
-      const [start, end] = span(fields, relativeTo);
+    if (zoned) {
+      const end = addZoned(zoned, toInternal(fields), 'constrain');
+      const result = differenceZonedWithRounding(zoned, end, { largestUnit, smallestUnit, increment, mode });
+      return createDuration(fromInternal(result, isDateUnit(largestUnit) ? 'hour' : largestUnit));
+    }
+    if (date) {
+      const [start, end] = span(fields, date);
       const result = differenceWithRounding(start, end, { largestUnit, smallestUnit, increment, mode });
       return createDuration(fromInternal(result, largestUnit));
     }
@@ -220,10 +231,11 @@ export class Duration {
   total(totalOf: DurationTotalOptions | UnitName): number {
     const fields = this.#fields;
     const options = optionsOrShorthand(totalOf, 'unit');
-    const relativeTo = getRelativeTo(options);
+    const { date, zoned } = getRelativeTo(options);
     const unit = checkUnit(getUnitOption(options, 'unit'), 'datetime');
     if (!unit) throw new RangeError('unit is required');
-    if (relativeTo) return differenceWithTotal(...span(fields, relativeTo), unit);
+    if (zoned) return differenceZonedWithTotal(zoned, addZoned(zoned, toInternal(fields), 'constrain'), unit);
+    if (date) return differenceWithTotal(...span(fields, date), unit);
     if (isCalendarUnit(unit) || isCalendarUnit(largestUnitOf(fields))) {
       throw new RangeError('relativeTo is required for years, months or weeks');
     }

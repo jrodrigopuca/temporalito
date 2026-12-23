@@ -1,17 +1,36 @@
 /**
  * Rounding and totalling of durations relative to a starting point, where months and years
  * have uneven lengths. Function names follow the spec's abstract operations. Everything
- * here works on plain (UTC-like) time; time zones will add an epoch conversion.
+ * here takes an Origin, which says whether days are 24 hours long or follow a time zone.
  */
 import {
   ZERO_DATE, addDaysToTime, checkTime, dateDuration, signOf, type InternalDuration,
 } from './duration.js';
 import { checkDateTime, compareDateTime, toEpochNs, type ISODateTime } from './datetime.js';
-import { addDays, addToDate, compareISODate, dateUntil, type DateDuration } from './iso.js';
+import { addDays, addToDate, compareISODate, dateUntil, type DateDuration, type ISODate } from './iso.js';
 import { abs, compare, divideToNumber, roundToIncrement, roundsAwayFromZero, type RoundingMode } from './rounding.js';
+import { instantFor } from './timezone.js';
 import { NS_PER, UNITS, isCalendarUnit, isDateUnit, largerUnit, type FixedUnit, type Unit } from './units.js';
 
-interface Rounding {
+/** The point that a duration is counted from */
+export interface Origin {
+  readonly local: ISODateTime;
+  readonly epochNs: bigint;
+  /** Without one, local times are taken as UTC, so that all days are equal */
+  readonly zone: string | undefined;
+}
+
+export const plainOrigin = (local: ISODateTime): Origin => ({ local, epochNs: toEpochNs(local), zone: undefined });
+
+/** The instant reached by moving the origin to another date, keeping its time of day */
+function epochAt({ local, zone }: Origin, date: ISODate): bigint {
+  const moved = { date, time: local.time };
+  return zone === undefined ? toEpochNs(moved) : instantFor(zone, moved, 'compatible');
+}
+
+type IrregularUnit = 'year' | 'month' | 'week' | 'day';
+
+export interface Rounding {
   readonly largestUnit: Unit;
   readonly smallestUnit: Unit;
   readonly increment: number;
@@ -35,10 +54,11 @@ function differenceDateTime(one: ISODateTime, two: ISODateTime, largestUnit: Uni
 const internalSign = (d: InternalDuration): number => signOf(d.date) || compare(d.time, 0n);
 
 /** ComputeNudgeWindow: the two multiples of the increment around the duration. */
-function nudgeWindow(sign: number, date: DateDuration, start: ISODateTime, increment: number,
-  unit: 'year' | 'month' | 'week', shift: boolean) {
+function nudgeWindow(sign: number, date: DateDuration, origin: Origin, increment: number,
+  unit: IrregularUnit, shift: boolean) {
+  const start = origin.local.date;
   const toMultiple = (value: number) => Math.trunc(value / increment) * increment + 0;
-  const { years, months } = date;
+  const { years, months, weeks } = date;
   let r1: number;
   let at: (count: number) => DateDuration;
   if (unit === 'year') {
@@ -47,36 +67,41 @@ function nudgeWindow(sign: number, date: DateDuration, start: ISODateTime, incre
   } else if (unit === 'month') {
     r1 = toMultiple(months);
     at = (count) => dateDuration(years, count, 0, 0);
+  } else if (unit === 'day') {
+    r1 = toMultiple(date.days);
+    at = (count) => dateDuration(years, months, weeks, count);
   } else {
-    const weeksStart = addToDate(start.date, { years, months, weeks: 0, days: 0 }, 'constrain');
+    const weeksStart = addToDate(start, { years, months, weeks: 0, days: 0 }, 'constrain');
     const extra = dateUntil(weeksStart, addDays(weeksStart, date.days), 'week').weeks;
-    r1 = toMultiple(date.weeks + extra);
+    r1 = toMultiple(weeks + extra);
     at = (count) => dateDuration(years, months, count, 0);
   }
-  if (shift && unit !== 'week') r1 += increment * sign;
+  // The proposal does not shift weeks or days, but a repeated hour can push the end past their window:
+  // it then breaks its own assertion, and V8 throws an internal error
+  if (shift) r1 += increment * sign;
   const r2 = r1 + increment * sign;
   const startDuration = at(r1);
   const endDuration = at(r2);
-  const epochNs = (d: DateDuration) => toEpochNs({ date: addToDate(start.date, d, 'constrain'), time: start.time });
+  const epochNs = (d: DateDuration) => epochAt(origin, addToDate(start, d, 'constrain'));
   return {
     r1, r2, startDuration, endDuration,
     // The proposal text tests `r1 = 0` here, which forgets the larger units: one exact month
     // rounded up to weeks would give P1M1W. test262 (exact-multiple-of-larger-unit) requires P1M.
-    startNs: signOf(startDuration) === 0 ? toEpochNs(start) : epochNs(startDuration),
+    startNs: signOf(startDuration) === 0 ? origin.epochNs : epochNs(startDuration),
     endNs: epochNs(endDuration),
   };
 }
 
 /** NudgeToCalendarUnit */
-function nudgeToCalendarUnit(sign: number, duration: InternalDuration, start: ISODateTime, destNs: bigint,
-  increment: number, unit: 'year' | 'month' | 'week', mode: RoundingMode) {
-  let window = nudgeWindow(sign, duration.date, start, increment, unit, false);
+function nudgeToCalendarUnit(sign: number, duration: InternalDuration, origin: Origin, destNs: bigint,
+  increment: number, unit: IrregularUnit, mode: RoundingMode) {
+  let window = nudgeWindow(sign, duration.date, origin, increment, unit, false);
   let expanded = false;
   const outside = sign > 0
     ? destNs < window.startNs || destNs > window.endNs
     : destNs > window.startNs || destNs < window.endNs;
   if (outside) {
-    window = nudgeWindow(sign, duration.date, start, increment, unit, true);
+    window = nudgeWindow(sign, duration.date, origin, increment, unit, true);
     expanded = true;
   }
   const { r1, startNs, endNs } = window;
@@ -92,6 +117,22 @@ function nudgeToCalendarUnit(sign: number, duration: InternalDuration, start: IS
     // One single division, so that the result is correctly rounded
     total: () => divideToNumber(BigInt(r1) * span + done * BigInt(increment * sign), span),
   };
+}
+
+/** NudgeToZonedTime: rounds the time left over after the days, in a last day that may not have 24 hours. */
+function nudgeToZonedTime(sign: number, duration: InternalDuration, origin: Origin, unit: FixedUnit, r: Rounding) {
+  const step = NS_PER[unit] * BigInt(r.increment);
+  const start = addToDate(origin.local.date, duration.date, 'constrain');
+  const startNs = epochAt(origin, start);
+  const endNs = epochAt(origin, addDays(start, sign));
+  const rounded = checkTime(roundToIncrement(duration.time, step, r.mode));
+  const beyond = rounded - (endNs - startNs);
+  if (compare(beyond, 0n) === -sign) {
+    return { duration: { date: duration.date, time: rounded }, nudgedNs: startNs + rounded, expanded: false };
+  }
+  const time = checkTime(roundToIncrement(beyond, step, r.mode));
+  const { years, months, weeks, days } = duration.date;
+  return { duration: { date: dateDuration(years, months, weeks, days + sign), time }, nudgedNs: endNs + time, expanded: true };
 }
 
 /** NudgeToDayOrTime */
@@ -112,7 +153,7 @@ function nudgeToDayOrTime(duration: InternalDuration, destNs: bigint, unit: Fixe
 }
 
 /** BubbleRelativeDuration: carries into larger units that rounding has just completed. */
-function bubble(sign: number, duration: InternalDuration, nudgedNs: bigint, start: ISODateTime, largestUnit: Unit,
+function bubble(sign: number, duration: InternalDuration, nudgedNs: bigint, origin: Origin, largestUnit: Unit,
   smallestUnit: Unit): InternalDuration {
   let result = duration;
   for (let i = UNITS.indexOf(smallestUnit) - 1; i >= UNITS.indexOf(largestUnit); i--) {
@@ -123,7 +164,7 @@ function bubble(sign: number, duration: InternalDuration, nudgedNs: bigint, star
       unit === 'year' ? dateDuration(years + sign, 0, 0, 0)
       : unit === 'month' ? dateDuration(years, months + sign, 0, 0)
       : dateDuration(years, months, weeks + sign, 0);
-    const endNs = toEpochNs({ date: addToDate(start.date, date, 'constrain'), time: start.time });
+    const endNs = epochAt(origin, addToDate(origin.local.date, date, 'constrain'));
     if (compare(nudgedNs, endNs) === -sign) break;
     result = { date, time: 0n };
   }
@@ -131,23 +172,34 @@ function bubble(sign: number, duration: InternalDuration, nudgedNs: bigint, star
 }
 
 /** RoundRelativeDuration */
-export function roundRelative(duration: InternalDuration, start: ISODateTime, destNs: bigint,
+export function roundRelative(duration: InternalDuration, origin: Origin, destNs: bigint,
   r: Rounding): InternalDuration {
   const { smallestUnit } = r;
   const sign = internalSign(duration) < 0 ? -1 : 1;
   let result: InternalDuration;
   let nudge: { nudgedNs: bigint; expanded: boolean };
-  if (isCalendarUnit(smallestUnit)) {
-    const calendarNudge = nudgeToCalendarUnit(sign, duration, start, destNs, r.increment, smallestUnit, r.mode);
+  if (isCalendarUnit(smallestUnit) || (origin.zone !== undefined && smallestUnit === 'day')) {
+    const calendarNudge = nudgeToCalendarUnit(sign, duration, origin, destNs, r.increment, smallestUnit, r.mode);
     result = { date: calendarNudge.date, time: 0n };
     nudge = calendarNudge;
   } else {
-    const timeNudge = nudgeToDayOrTime(duration, destNs, smallestUnit, r);
+    const timeNudge = origin.zone === undefined
+      ? nudgeToDayOrTime(duration, destNs, smallestUnit, r)
+      : nudgeToZonedTime(sign, duration, origin, smallestUnit, r);
     result = timeNudge.duration;
     nudge = timeNudge;
   }
   if (!nudge.expanded || smallestUnit === 'week') return result;
-  return bubble(sign, result, nudge.nudgedNs, start, r.largestUnit, largerUnit(smallestUnit, 'day'));
+  return bubble(sign, result, nudge.nudgedNs, origin, r.largestUnit, largerUnit(smallestUnit, 'day'));
+}
+
+/** TotalRelativeDuration */
+export function totalRelative(duration: InternalDuration, origin: Origin, destNs: bigint, unit: Unit): number {
+  if (isCalendarUnit(unit) || (origin.zone !== undefined && unit === 'day')) {
+    const sign = internalSign(duration) < 0 ? -1 : 1;
+    return nudgeToCalendarUnit(sign, duration, origin, destNs, 1, unit, 'trunc').total();
+  }
+  return divideToNumber(addDaysToTime(duration.time, duration.date.days), NS_PER[unit]);
 }
 
 /** DifferencePlainDateTimeWithRounding */
@@ -157,7 +209,7 @@ export function differenceWithRounding(one: ISODateTime, two: ISODateTime, r: Ro
   checkDateTime(two);
   const difference = differenceDateTime(one, two, r.largestUnit);
   if (r.smallestUnit === 'nanosecond' && r.increment === 1) return difference;
-  return roundRelative(difference, one, toEpochNs(two), r);
+  return roundRelative(difference, plainOrigin(one), toEpochNs(two), r);
 }
 
 /** DifferencePlainDateTimeWithTotal */
@@ -165,10 +217,5 @@ export function differenceWithTotal(one: ISODateTime, two: ISODateTime, unit: Un
   if (compareDateTime(one, two) === 0) return 0;
   checkDateTime(one);
   checkDateTime(two);
-  const difference = differenceDateTime(one, two, unit);
-  if (!isCalendarUnit(unit)) {
-    return divideToNumber(addDaysToTime(difference.time, difference.date.days), NS_PER[unit]);
-  }
-  const sign = internalSign(difference) < 0 ? -1 : 1;
-  return nudgeToCalendarUnit(sign, difference, one, toEpochNs(two), 1, unit, 'trunc').total();
+  return totalRelative(differenceDateTime(one, two, unit), plainOrigin(one), toEpochNs(two), unit);
 }

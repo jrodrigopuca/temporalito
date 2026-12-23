@@ -2,7 +2,7 @@
 
 A spec-faithful polyfill for the JavaScript [Temporal API](https://tc39.es/proposal-temporal/docs/), designed for libraries.
 
-> **Early development, not on npm yet.** Only `Temporal.Instant`, `PlainDate`, `PlainTime`, `PlainDateTime` and `Duration` exist, with the ISO 8601 calendar.
+> **Early development, not on npm yet.** Only `Temporal.Instant`, `ZonedDateTime`, `PlainDate`, `PlainTime`, `PlainDateTime` and `Duration` exist, with the ISO 8601 calendar.
 
 ```js
 import { Temporal } from 'temporalito'
@@ -43,9 +43,9 @@ An environment without native Temporal then fails at startup with an explicit er
 
 | Area | State |
 |---|---|
-| `Instant`, `PlainDate`, `PlainTime`, `PlainDateTime` | done, except `toLocaleString` and conversions to pending types |
-| `Duration` | done, except `relativeTo` with a time zone, which throws |
-| `ZonedDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Now` | pending |
+| `Instant`, `ZonedDateTime`, `PlainDate`, `PlainTime`, `PlainDateTime` | done, except `toLocaleString` and conversions to pending types |
+| `Duration` | done, except `toLocaleString` |
+| `PlainYearMonth`, `PlainMonthDay`, `Now` | pending |
 | Non-ISO calendars | pending |
 
 ## Development

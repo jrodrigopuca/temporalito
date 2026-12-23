@@ -1,11 +1,12 @@
 import { ZERO_DURATION, fromInternal, negate, toInternalWith24HourDays } from '../core/duration.js';
-import { toEpochNs } from '../core/datetime.js';
+import { checkDateTime, toEpochNs } from '../core/datetime.js';
 import {
   addToDate, compareISODate, dateUntil, formatISODate, isValidISODate, isWithinLimits, type ISODate, type Overflow,
 } from '../core/iso.js';
 import { parsePlainDate } from '../core/parse.js';
-import { roundRelative } from '../core/relative.js';
+import { plainOrigin, roundRelative } from '../core/relative.js';
 import { negateRoundingMode, type RoundingMode } from '../core/rounding.js';
+import { instantFor, startOfDay } from '../core/timezone.js';
 import { NS_PER, type DateUnit } from '../core/units.js';
 import {
   canonicalizeCalendar, getDifferenceSettings, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation,
@@ -19,9 +20,11 @@ import {
   requireDate, type DateFields, type DateGetters,
 } from './fields.js';
 import { createPlainDateTime, plainDateTimeSlots, type PlainDateTime } from './plain-date-time.js';
-import { toTimeOrMidnight, type PlainTime, type PlainTimeLike } from './plain-time.js';
+import { toTime, toTimeOrMidnight, type TimeArgument } from './plain-time.js';
+import { toTimeZoneId, type TimeZoneLike } from './time-zone.js';
+import { createZonedDateTime, zonedLocalSlots, type ZonedDateTime } from './zoned-date-time.js';
 
-export type CalendarLike = string | PlainDate | PlainDateTime;
+export type CalendarLike = string | PlainDate | PlainDateTime | ZonedDateTime;
 export interface PlainDateLike extends DateFields {
   calendar?: CalendarLike;
 }
@@ -37,7 +40,7 @@ export interface DifferenceOptions<U extends string> {
 export interface PlainDateToStringOptions {
   calendarName?: ShowCalendar;
 }
-type DateArgument = PlainDate | PlainDateTime | PlainDateLike | string;
+type DateArgument = PlainDate | PlainDateTime | ZonedDateTime | PlainDateLike | string;
 
 interface Slots {
   readonly date: ISODate;
@@ -73,7 +76,7 @@ function difference({ date, calendar }: Slots, item: unknown, options: unknown, 
   let duration = { date: dateUntil(date, other.date, largestUnit), time: 0n };
   if (smallestUnit !== 'day' || increment !== 1) {
     const destination = toEpochNs({ date: other.date, time: 0n });
-    duration = roundRelative(duration, { date, time: 0n }, destination, { largestUnit, smallestUnit, increment, mode });
+    duration = roundRelative(duration, plainOrigin({ date, time: 0n }), destination, { largestUnit, smallestUnit, increment, mode });
   }
   const fields = fromInternal(duration, 'day');
   return createDuration(since ? negate(fields) : fields);
@@ -82,7 +85,7 @@ function difference({ date, calendar }: Slots, item: unknown, options: unknown, 
 /** ToTemporalDate, without creating the object */
 function toDateSlots(item: unknown, options: unknown = undefined): Slots {
   if (isObject(item)) {
-    const own = getSlots(item) ?? plainDateTimeSlots(item);
+    const own = getSlots(item) ?? plainDateTimeSlots(item) ?? zonedLocalSlots(item);
     if (own) {
       getOverflow(options);
       return own;
@@ -174,9 +177,21 @@ export class PlainDate {
   }
 
   /** At midnight unless a time is given */
-  toPlainDateTime(time: PlainTime | PlainDateTime | PlainTimeLike | string | undefined = undefined): PlainDateTime {
+  toPlainDateTime(time: TimeArgument | undefined = undefined): PlainDateTime {
     const { date, calendar } = this.#slots;
     return createPlainDateTime({ date, time: toTimeOrMidnight(time) }, calendar);
+  }
+
+  /** At the start of the day unless a time is given */
+  toZonedDateTime(item: TimeZoneLike | { timeZone: TimeZoneLike; plainTime?: TimeArgument }): ZonedDateTime {
+    const { date, calendar } = this.#slots;
+    const property = isObject(item) ? item['timeZone'] : undefined;
+    const zone = toTimeZoneId(property === undefined ? item : property);
+    const plainTime = property === undefined ? undefined : (item as { plainTime?: unknown }).plainTime;
+    if (plainTime === undefined) return createZonedDateTime(startOfDay(zone, date), zone, calendar);
+    const dateTime = { date, time: toTime(plainTime) };
+    checkDateTime(dateTime);
+    return createZonedDateTime(instantFor(zone, dateTime, 'compatible'), zone, calendar);
   }
 
   toString(options: PlainDateToStringOptions | undefined = undefined): string {

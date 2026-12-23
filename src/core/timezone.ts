@@ -7,9 +7,11 @@
  */
 import { balanceDateTime, toEpochNs, type ISODateTime } from './datetime.js';
 import { checkEpochNs } from './instant.js';
-import { parseOffset } from './parse.js';
-import { floorDivide } from './rounding.js';
+import { formatOffset, parseOffset } from './parse.js';
+import type { ISODate } from './iso.js';
+import { floorDivide, roundToIncrement } from './rounding.js';
 import { NS_PER } from './units.js';
+import { fixZoneCase } from './zone-names.js';
 
 export type Disambiguation = 'compatible' | 'earlier' | 'later' | 'reject';
 
@@ -29,9 +31,19 @@ function formatterFor(zone: string): Intl.DateTimeFormat {
 
 const isOffset = (zone: string): boolean => zone[0] === '+' || zone[0] === '-';
 
-/** Throws a RangeError unless the engine knows the zone. */
-export function checkZone(zone: string): void {
-  if (!isOffset(zone)) formatterFor(zone);
+/** The name that Intl uses for a zone and all its aliases */
+const primaryName = (zone: string): string => formatterFor(zone).resolvedOptions().timeZone;
+
+/** The name with its proper case, keeping aliases. Throws a RangeError unless the engine knows it. */
+export function resolveZone(zone: string): string {
+  if (isOffset(zone)) return zone;
+  const primary = primaryName(zone);
+  return primary.toLowerCase() === zone.toLowerCase() ? primary : fixZoneCase(zone);
+}
+
+/** TimeZoneEquals. Aliases such as Asia/Calcutta and Asia/Kolkata are the same zone. */
+export function sameZone(one: string, two: string): boolean {
+  return one === two || (!isOffset(one) && !isOffset(two) && primaryName(one) === primaryName(two));
 }
 
 const DAY = 86_400;
@@ -44,9 +56,10 @@ function offsetSeconds(zone: string, epochSeconds: number): number {
   const text = formatterFor(zone).format(clamped * 1000);
   const match = /GMT(?:([+\-\u2212])(\d\d):(\d\d)(?::(\d\d))?)?$/.exec(text);
   if (!match) throw new Error(`temporalito: unexpected offset format from Intl: ${text}`);
-  const [, sign, hours = 0, minutes = 0, seconds = 0] = match;
-  const total = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
-  return sign === undefined || sign === '+' ? total : -total;
+  // By index: iterating would be observable if someone patches Array.prototype
+  if (match[1] === undefined) return 0;
+  const total = Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0);
+  return match[1] === '+' ? total : -total;
 }
 
 const toSeconds = (ns: bigint): number => Number(floorDivide(ns, NS_PER.second));
@@ -55,6 +68,11 @@ const toNs = (seconds: number): bigint => BigInt(seconds) * NS_PER.second;
 /** GetOffsetNanosecondsFor */
 export function offsetAt(zone: string, epochNs: bigint): bigint {
   return isOffset(zone) ? parseOffset(zone) : toNs(offsetSeconds(zone, toSeconds(epochNs)));
+}
+
+/** Shown in minutes, as strings do even when the zone has seconds */
+export function formatOffsetAt(zone: string, epochNs: bigint): string {
+  return formatOffset(roundToIncrement(offsetAt(zone, epochNs), NS_PER.minute, 'halfExpand'));
 }
 
 /** GetISODateTimeFor */
@@ -66,16 +84,16 @@ export function dateTimeAt(zone: string, epochNs: bigint): ISODateTime {
  * Offsets in force a day before and a day after a local time. No offset reaches 24 hours, so the
  * two surround any transition that affects that time; and transitions are never closer than days.
  */
-function surroundingOffsets(zone: string, localNs: bigint): [bigint, bigint] {
+function surroundingOffsets(zone: string, localNs: bigint) {
   const seconds = toSeconds(localNs);
-  return [toNs(offsetSeconds(zone, seconds - DAY)), toNs(offsetSeconds(zone, seconds + DAY))];
+  return { before: toNs(offsetSeconds(zone, seconds - DAY)), after: toNs(offsetSeconds(zone, seconds + DAY)) };
 }
 
 /** GetPossibleEpochNanoseconds: none in a gap, two when the clock repeats that time, else one. */
 export function possibleInstants(zone: string, local: ISODateTime): bigint[] {
   const localNs = toEpochNs(local);
   if (isOffset(zone)) return [checkEpochNs(localNs - parseOffset(zone))];
-  const [before, after] = surroundingOffsets(zone, localNs);
+  const { before, after } = surroundingOffsets(zone, localNs);
   // The larger offset gives the earlier instant, and in a repeated time it is the one before
   const candidates = before === after ? [before] : [before, after];
   return candidates.map((offset) => localNs - offset)
@@ -85,13 +103,18 @@ export function possibleInstants(zone: string, local: ISODateTime): bigint[] {
 
 /** GetEpochNanosecondsFor */
 export function instantFor(zone: string, local: ISODateTime, disambiguation: Disambiguation): bigint {
-  const possible = possibleInstants(zone, local);
+  return disambiguate(possibleInstants(zone, local), zone, local, disambiguation);
+}
+
+/** DisambiguatePossibleEpochNanoseconds */
+export function disambiguate(possible: readonly bigint[], zone: string, local: ISODateTime,
+  disambiguation: Disambiguation): bigint {
   if (possible.length === 1) return possible[0]!;
   if (disambiguation === 'reject') throw new RangeError('That local time is skipped or repeated in the time zone');
   if (possible.length === 2) return disambiguation === 'later' ? possible[1]! : possible[0]!;
   // In a gap: read the time with the offset of the other side of the transition
   const localNs = toEpochNs(local);
-  const [before, after] = surroundingOffsets(zone, localNs);
+  const { before, after } = surroundingOffsets(zone, localNs);
   return checkEpochNs(localNs - (disambiguation === 'earlier' ? after : before));
 }
 
@@ -155,4 +178,13 @@ export function previousTransition(zone: string, epochNs: bigint): bigint | null
     offset = offsetSeconds(zone, end);
   }
   return search(FIRST);
+}
+
+/** GetStartOfDay: midnight, or the end of the gap if midnight is skipped */
+export function startOfDay(zone: string, date: ISODate): bigint {
+  const midnight = { date, time: 0n };
+  const first = possibleInstants(zone, midnight)[0];
+  if (first !== undefined) return first;
+  // A day earlier, even read as UTC, is before the transition and has no other in between
+  return nextTransition(zone, toEpochNs(midnight) - NS_PER.day)!;
 }

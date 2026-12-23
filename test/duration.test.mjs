@@ -39,8 +39,3 @@ test('an exact month rounded up to weeks stays one month', () => {
   const rounded = Duration.from('P1Y1D').round({ smallestUnit: 'months', relativeTo: '2013-02-12' });
   assert.equal(rounded.toString(), 'P1Y');
 });
-
-test('relativeTo with a time zone is refused, not approximated', () => {
-  const zoned = '2024-03-31T00:00+01:00[Europe/Madrid]';
-  assert.throws(() => Duration.from('P1D').total({ unit: 'hours', relativeTo: zoned }), /not supported yet/);
-});
