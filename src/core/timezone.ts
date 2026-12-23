@@ -11,7 +11,7 @@ import { formatOffset, parseOffset } from './parse.js';
 import type { ISODate } from './iso.js';
 import { floorDivide, roundToIncrement } from './rounding.js';
 import { NS_PER } from './units.js';
-import { fixZoneCase, isIanaName } from './zone-names.js';
+import { fixZoneCase, isIanaName, primaryName } from './zone-names.js';
 
 export type Disambiguation = 'compatible' | 'earlier' | 'later' | 'reject';
 
@@ -31,20 +31,20 @@ function formatterFor(zone: string): Intl.DateTimeFormat {
 
 const isOffset = (zone: string): boolean => zone[0] === '+' || zone[0] === '-';
 
-/** The name that Intl uses for a zone and all its aliases */
-const primaryName = (zone: string): string => formatterFor(zone).resolvedOptions().timeZone;
+/** With its proper case. Some engines replace aliases, and others keep them as the standard now asks. */
+const intlName = (zone: string): string => formatterFor(zone).resolvedOptions().timeZone;
 
 /** The name with its proper case, keeping aliases. Throws a RangeError unless the engine knows it. */
 export function resolveZone(zone: string): string {
   if (isOffset(zone)) return zone;
   if (!isIanaName(zone)) throw new RangeError(`Not an IANA time zone: ${zone}`);
-  const primary = primaryName(zone);
-  return primary.toLowerCase() === zone.toLowerCase() ? primary : fixZoneCase(zone);
+  const name = intlName(zone);
+  return name.toLowerCase() === zone.toLowerCase() ? name : fixZoneCase(zone);
 }
 
 /** TimeZoneEquals. Aliases such as Asia/Calcutta and Asia/Kolkata are the same zone. */
 export function sameZone(one: string, two: string): boolean {
-  return one === two || (!isOffset(one) && !isOffset(two) && primaryName(one) === primaryName(two));
+  return one === two || (!isOffset(one) && !isOffset(two) && primaryName(intlName(one)) === primaryName(intlName(two)));
 }
 
 const DAY = 86_400;

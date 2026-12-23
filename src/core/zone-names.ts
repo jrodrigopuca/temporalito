@@ -1,4 +1,5 @@
 /** What Intl does not tell about time zone names. */
+import { ZONE_ALIASES } from './zone-aliases.js';
 
 /** Names that ICU accepts and IANA does not have. Most are ambiguous: IST is India, Israel and Ireland. */
 const NOT_IANA =
@@ -31,4 +32,18 @@ export function fixZoneCase(name: string): string {
       return LOWERCASE_WORDS.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1);
     }).join('');
   }).join('/');
+}
+
+let primaryNames: Map<string, string> | undefined;
+
+/** The name that a zone shares with all its aliases. Expects proper case. */
+export function primaryName(name: string): string {
+  if (!primaryNames) {
+    primaryNames = new Map();
+    for (const line of ZONE_ALIASES.trim().split('\n')) {
+      const names = line.trim().split(' ');
+      for (let i = 1; i < names.length; i++) primaryNames.set(names[i]!, names[0]!);
+    }
+  }
+  return primaryNames.get(name) ?? name;
 }

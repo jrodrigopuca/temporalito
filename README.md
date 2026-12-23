@@ -45,6 +45,7 @@ An environment without native Temporal then fails at startup with an explicit er
 | Area | State |
 |---|---|
 | All the classes, `Temporal.Now` and `toLocaleString` | done; passes test262 (`built-ins/Temporal`) |
+| Engines | test262 run in Node 22, 24 and 26, Chromium 161, Firefox 162 and Safari 17.4, 26.0 and 27.2 (WebKit builds) |
 | Types | interchangeable with the native ones of TypeScript |
 | Calendars | done, the 16 of the standard: `iso8601`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `gregory`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc` |
 

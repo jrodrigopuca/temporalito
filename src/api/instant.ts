@@ -23,8 +23,11 @@ import type { Temporal as Api } from '../types.js';
 // Assigned from inside the class, the only place that can see the private slot.
 let getSlot: (value: object) => bigint | undefined;
 
-/** ToBigInt, which unlike BigInt() rejects numbers. No BigInt is long enough to be truncated here. */
-export const toBigInt = (value: unknown): bigint => BigInt.asIntN(Number.MAX_SAFE_INTEGER, value as bigint);
+/**
+ * ToBigInt, which unlike BigInt() rejects numbers. No engine has longer BigInts, so nothing is truncated. Safari 17
+ * rejects larger sizes, although the standard allows them.
+ */
+export const toBigInt = (value: unknown): bigint => BigInt.asIntN(2 ** 30, value as bigint);
 
 /** ToTemporalInstant, without creating the object */
 export function toInstant(item: unknown): bigint {
