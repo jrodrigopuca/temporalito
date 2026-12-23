@@ -1,4 +1,4 @@
-/** The gregory calendar: ISO 8601 plus eras, minus week numbers. */
+/** The calendars that only change the years of ISO 8601: gregory, japanese, buddhist and roc */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Temporal } from 'temporalito/implementation';
@@ -77,8 +77,62 @@ test('toLocaleString of months and days', () => {
   assert.equal(Instant.fromEpochMilliseconds(0).toLocaleString('th', { timeZone: 'UTC', year: 'numeric', calendar }), '1970');
 });
 
+test('japanese eras change in the middle of a year', () => {
+  const eraOf = (text) => {
+    const { era, eraYear, year } = PlainDate.from(`${text}[u-ca=japanese]`);
+    return `${era} ${eraYear} ${year}`;
+  };
+  assert.equal(eraOf('2019-05-01'), 'reiwa 1 2019');
+  assert.equal(eraOf('2019-04-30'), 'heisei 31 2019');
+  assert.equal(eraOf('1989-01-08'), 'heisei 1 1989');
+  assert.equal(eraOf('1989-01-07'), 'showa 64 1989');
+  assert.equal(eraOf('1926-12-25'), 'showa 1 1926');
+  assert.equal(eraOf('1926-12-24'), 'taisho 15 1926');
+  assert.equal(eraOf('1912-07-30'), 'taisho 1 1912');
+  assert.equal(eraOf('1912-07-29'), 'meiji 45 1912');
+  assert.equal(eraOf('1873-01-01'), 'meiji 6 1873');
+  assert.equal(eraOf('1872-12-31'), 'ce 1872 1872');
+  assert.equal(eraOf('0000-12-31'), 'bce 1 0');
+  // A year past the end of an era belongs to the next one
+  const date = PlainDate.from({ era: 'heisei', eraYear: 36, month: 7, day: 5, calendar: 'japanese' });
+  assert.deepEqual([date.era, date.eraYear], ['reiwa', 6]);
+});
+
+test('buddhist and roc number the years in their own way', () => {
+  const buddhist = PlainDate.from('2024-02-29[u-ca=buddhist]');
+  assert.deepEqual([buddhist.year, buddhist.era, buddhist.eraYear, buddhist.inLeapYear], [2567, 'be', 2567, true]);
+  assert.equal(buddhist.with({ year: 2568 }).toString(), '2025-02-28[u-ca=buddhist]');
+  assert.equal(buddhist.add({ years: 1 }).year, 2568);
+  const roc = PlainDate.from({ year: 113, month: 7, day: 5, calendar: 'roc' });
+  assert.equal(roc.toString(), '2024-07-05[u-ca=roc]');
+  const before = PlainYearMonth.from('1911-12-31[u-ca=roc]');
+  assert.deepEqual([before.year, before.era, before.eraYear], [0, 'broc', 1]);
+  assert.equal(before.toPlainDate({ day: 31 }).toString(), '1911-12-31[u-ca=roc]');
+  assert.equal(PlainMonthDay.from('2024-02-29[u-ca=roc]').toPlainDate({ year: 114 }).toString(), '2025-02-28[u-ca=roc]');
+});
+
+test('their texts are those of Date', () => {
+  const [text, date] = ['2024-07-05', new Date('2024-07-05T12:00Z')];
+  for (const id of ['gregory', 'japanese', 'buddhist', 'roc']) {
+    for (const locale of ['en-US', 'es', 'ja', 'th', 'zh-TW']) {
+      for (const dateStyle of ['full', 'long', 'medium', 'short']) {
+        const options = { calendar: id, dateStyle };
+        assert.equal(PlainDate.from(`${text}[u-ca=${id}]`).toLocaleString(locale, options),
+          date.toLocaleDateString(locale, { ...options, timeZone: 'UTC' }));
+      }
+    }
+  }
+  assert.equal(PlainYearMonth.from(`${text}[u-ca=japanese]`).toLocaleString('ja-u-ca-japanese', { dateStyle: 'long' }), '令和6年7月');
+});
+
 test('the same as native', { skip }, () => {
   const { random, pick, date } = randomizer(1582);
+  const ERAS = {
+    gregory: ['ce', 'bce', 'ad', 'bc'],
+    japanese: ['reiwa', 'heisei', 'showa', 'taisho', 'meiji', 'ce', 'bc'],
+    buddhist: ['be'],
+    roc: ['roc', 'broc'],
+  };
   const outcome = (run) => {
     try {
       return String(run());
@@ -88,9 +142,11 @@ test('the same as native', { skip }, () => {
   };
   const maybe = (name, values) => (random(0, 1) ? { [name]: pick(values) } : {});
   let succeeded = 0;
-  for (let i = 0; i < 4000; i++) {
+  for (let i = 0; i < 6000; i++) {
+    const calendar = pick(Object.keys(ERAS));
+    const G = `[u-ca=${calendar}]`;
     // Without combinations of era and year where V8 is more lenient than the spec
-    const year = pick([{}, { year: random(-50, 2100) }, { era: pick(['ce', 'bce', 'ad', 'bc']), eraYear: random(-5, 2100) }]);
+    const year = pick([{}, { year: random(-50, 2100) }, { era: pick(ERAS[calendar]), eraYear: random(-5, 2100) }]);
     const changes = { ...year, ...pick([{ month: random(1, 13) }, maybe('monthCode', ['M02', 'M12', 'M13'])]), ...maybe('day', [1, 28, 29, 31]) };
     const fields = { month: 2, day: random(1, 31), calendar, ...changes };
     if (changes.monthCode) delete fields.month;
@@ -100,6 +156,7 @@ test('the same as native', { skip }, () => {
       const start = `${text}T00:00${type === 'ZonedDateTime' ? '[Europe/Madrid]' : ''}${G}`;
       const zone = type === 'ZonedDateTime' ? { timeZone: 'Europe/Madrid' } : {};
       const runs = [
+        (T) => ['era', 'eraYear', 'year', 'monthCode'].map((name) => T[type].from(start)[name]),
         (T) => T[type].from({ ...fields, ...zone }, options),
         (T) => T[type].from(start).with(changes, options),
         (T) => T.Duration.from({ days: 400 }).round({ largestUnit: 'year', relativeTo: { ...fields, ...zone } }),
@@ -111,5 +168,5 @@ test('the same as native', { skip }, () => {
       }
     }
   }
-  assert.ok(succeeded > 20000, `too few successful comparisons: ${succeeded}`);
+  assert.ok(succeeded > 50000, `too few successful comparisons: ${succeeded}`);
 });

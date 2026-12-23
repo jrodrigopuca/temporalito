@@ -17,7 +17,7 @@ import {
 } from './calendar.js';
 import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
-  DATE_FIELDS, DATE_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, mergeDate, nameClass, readFields, readSomeFields, type DateGetters,
+  DATE_FIELDS, DATE_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, mergeDate, nameClass, readFields, readSomeFields, toFields, type DateGetters,
 } from './fields.js';
 import { createPlainDateTime, plainDateTimeSlots, type PlainDateTime } from './plain-date-time.js';
 import { createPlainMonthDay, type PlainMonthDay } from './plain-month-day.js';
@@ -132,7 +132,7 @@ export class PlainDate {
   with(dateLike: Api.PartialTemporalLike<Api.DateLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainDate {
     const { date, calendar } = this.#slots;
     checkPartial(dateLike);
-    const fields = mergeDate(date, readSomeFields(dateLike, DATE_FIELDS, calendar));
+    const fields = mergeDate(toFields(date, calendar), readSomeFields(dateLike, DATE_FIELDS, calendar));
     return createPlainDate(dateFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 

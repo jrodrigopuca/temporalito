@@ -5,7 +5,7 @@ import { getOptionsObject, getOverflow, isObject, toIntegerWithTruncation } from
 import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, type ShowCalendar } from './calendar.js';
 import {
   DATE_FIELDS, MONTH_DAY_GETTERS, REFERENCE_YEAR, dateFromFields, defineGetters, mergeDate, monthDayFromFields, nameClass,
-  readFields, readSomeFields, type DateFields, type MonthDayGetters,
+  readFields, readSomeFields, toFields, type DateFields, type MonthDayGetters,
 } from './fields.js';
 import { createPlainDate, type PlainDate } from './plain-date.js';
 import { NOON, formatPlain } from './locale.js';
@@ -95,7 +95,7 @@ export class PlainMonthDay {
     const { date, calendar } = this.#slots;
     checkPartial(monthDayLike);
     const changes = readSomeFields(monthDayLike, DATE_FIELDS, calendar);
-    const fields = mergeDate({ month: date.month, day: date.day }, changes);
+    const fields = mergeDate({ ...toFields(date, calendar), year: undefined }, changes);
     return createPlainMonthDay(monthDayFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 

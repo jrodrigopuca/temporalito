@@ -2,7 +2,7 @@
 
 A spec-faithful polyfill for the JavaScript [Temporal API](https://tc39.es/proposal-temporal/docs/), designed for libraries.
 
-> **Early development, not on npm yet.** All of `Temporal` exists, with the ISO 8601 and Gregorian (`gregory`) calendars.
+> **Early development, not on npm yet.** All of `Temporal` exists, with the ISO 8601, Gregorian, Japanese, Buddhist and Taiwanese calendars.
 
 ```js
 import { Temporal } from 'temporalito'
@@ -46,7 +46,7 @@ An environment without native Temporal then fails at startup with an explicit er
 |---|---|
 | All the classes, `Temporal.Now` and `toLocaleString` | done; passes test262 (`built-ins/Temporal`) |
 | Types | interchangeable with the native ones of TypeScript |
-| Calendars | `iso8601` and `gregory` done; the others (`japanese`, `buddhist`, `hebrew`…) pending |
+| Calendars | `iso8601`, `gregory`, `japanese`, `buddhist` and `roc` done; those with their own months (`hebrew`, `chinese`, `persian`, the Islamic ones…) pending |
 
 ## Development
 

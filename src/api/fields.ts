@@ -3,7 +3,7 @@ import {
   dayOfWeek, dayOfYear, daysInMonth, isLeapYear, isWithinLimits, isYearMonthWithinLimits,
   regulateISODate, weekOfYear, type ISODate, type Overflow,
 } from '../core/iso.js';
-import { getCalendar } from '../core/calendars.js';
+import { calendarYear, eraOf, getCalendar, yearFromEra } from '../core/calendars.js';
 import { MIDNIGHT, type TimeFields } from '../core/time.js';
 import { toIntegerWithTruncation, toMonthCode, toPositiveInteger } from './abstract-ops.js';
 
@@ -84,14 +84,13 @@ function resolveYear({ year, era, eraYear }: DateFields, calendar: string): (() 
   if ((era === undefined) !== (eraYear === undefined)) throw new TypeError('era and eraYear must be given together');
   if (era === undefined) return year === undefined ? undefined : () => year;
   return () => {
-    const fromEra = getCalendar(calendar).eras!.toYear(era, eraYear!);
-    if (fromEra === undefined) throw new RangeError(`Invalid era for ${calendar}: ${era}`);
+    const fromEra = yearFromEra(era, eraYear!, calendar);
     if (year !== undefined && year !== fromEra) throw new RangeError('year does not match era and eraYear');
     return fromEra;
   };
 }
 
-/** CalendarResolveFields and CalendarDateToISO. Missing parts of the date come from `defaults`, if they are there. */
+/** CalendarResolveFields and CalendarDateToISO. Missing parts of the date come from `defaults`, which are ISO. */
 function resolveDate(fields: DateFields, calendar: string, overflow: Overflow,
   defaults: { year?: number; day?: number }): ISODate {
   const { day = defaults.day, monthCode } = fields;
@@ -100,7 +99,7 @@ function resolveDate(fields: DateFields, calendar: string, overflow: Overflow,
   if (day === undefined) throw new TypeError('Missing field: day');
   if (getYear === undefined && defaults.year === undefined) throw new TypeError('Missing field: year');
   if (month === undefined && monthCode === undefined) throw new TypeError('Missing field: month or monthCode');
-  const year = getYear ? getYear() : defaults.year!;
+  const year = getYear ? getYear() - getCalendar(calendar).yearOffset : defaults.year!;
   if (monthCode !== undefined) {
     const fromCode = Number(monthCode.slice(1, 3));
     if (monthCode.length !== 3 || fromCode > 12) throw new RangeError(`Invalid monthCode for ${calendar}: ${monthCode}`);
@@ -139,12 +138,17 @@ export function monthDayFromFields(fields: DateFields, calendar: string, overflo
 
 const isGiven = (...values: unknown[]): boolean => values.some((value) => value !== undefined);
 
+/** ISODateToFields. Eras are left out, since the year says the same. */
+export const toFields = (date: ISODate, calendar: string) =>
+  ({ year: calendarYear(date, calendar), monthCode: toCode(date.month), day: date.day });
+
 /** CalendarMergeFields: some fields replace others that say the same, such as month and monthCode. */
-export function mergeDate<T extends DateFields>({ year, month, day }: Partial<ISODate>, changes: T): T & DateFields {
+export function mergeDate<T extends DateFields>(fields: DateFields, changes: T): T & DateFields {
+  const { year, monthCode, day } = fields;
   return {
     day,
     ...(isGiven(changes.year, changes.era, changes.eraYear) ? {} : { year }),
-    ...(isGiven(changes.month, changes.monthCode) ? {} : { monthCode: month === undefined ? undefined : toCode(month) }),
+    ...(isGiven(changes.month, changes.monthCode) ? {} : { monthCode }),
     ...changes,
   };
 }
@@ -185,9 +189,9 @@ export interface CalendarDate {
 }
 
 export const DATE_GETTERS: Getters<CalendarDate, DateGetters> = {
-  era: ({ date, calendar }) => getCalendar(calendar).eras?.fromYear(date.year).era,
-  eraYear: ({ date, calendar }) => getCalendar(calendar).eras?.fromYear(date.year).eraYear,
-  year: ({ date }) => date.year,
+  era: ({ date, calendar }) => eraOf(date, calendar)?.era,
+  eraYear: ({ date, calendar }) => eraOf(date, calendar)?.eraYear,
+  year: ({ date, calendar }) => calendarYear(date, calendar),
   month: ({ date }) => date.month,
   monthCode: ({ date }) => toCode(date.month),
   day: ({ date }) => date.day,

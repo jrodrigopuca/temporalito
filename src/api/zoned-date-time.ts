@@ -29,7 +29,7 @@ import {
 import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_GETTERS, DATE_TIME_FIELDS, TIME_GETTERS, completeTime, dateFromFields, defineGetters, mergeDate, nameClass,
-  readFields, readSomeFields, type DateFields, type DateGetters, type PartialTime,
+  readFields, readSomeFields, toFields, type DateFields, type DateGetters, type PartialTime,
 } from './fields.js';
 import { Instant, toBigInt } from './instant.js';
 import { createPlainDate, type PlainDate } from './plain-date.js';
@@ -243,7 +243,7 @@ export class ZonedDateTime {
     const changes = readSomeFields(like, LOCAL_FIELDS, calendar);
     const { overflow, disambiguation, offset } = getZonedOptions(options, 'prefer');
     const fields = {
-      ...mergeDate(local.date, changes),
+      ...mergeDate(toFields(local.date, calendar), changes),
       ...completeTime(changes, nsToTime(local.time)),
       offset: changes.offset ?? formatOffset(offsetAt(zone, epochNs)),
     };

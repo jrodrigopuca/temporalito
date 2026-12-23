@@ -24,7 +24,7 @@ import {
 import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_GETTERS, DATE_TIME_FIELDS, TIME_GETTERS, completeTime, dateFromFields, defineGetters, mergeDate, nameClass,
-  readFields, readSomeFields, type DateGetters,
+  readFields, readSomeFields, toFields, type DateGetters,
 } from './fields.js';
 import { createPlainDate, plainDateSlots, type PlainDate } from './plain-date.js';
 import { createPlainTime, toTimeOrMidnight, type PlainTime } from './plain-time.js';
@@ -178,7 +178,7 @@ export class PlainDateTime {
     checkPartial(dateTimeLike);
     const changes = readSomeFields(dateTimeLike, DATE_TIME_FIELDS, calendar);
     const overflow = getOverflow(options);
-    const date = dateFromFields(mergeDate(dateTime.date, changes), calendar, overflow);
+    const date = dateFromFields(mergeDate(toFields(dateTime.date, calendar), changes), calendar, overflow);
     const time = regulateTime(completeTime(changes, nsToTime(dateTime.time)), overflow);
     return createPlainDateTime({ date, time: timeToNs(time) }, calendar);
   }

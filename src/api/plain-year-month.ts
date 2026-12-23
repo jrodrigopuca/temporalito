@@ -15,7 +15,7 @@ import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCal
 import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_FIELDS, YEAR_MONTH_FIELDS, YEAR_MONTH_GETTERS, dateFromFields, defineGetters, mergeDate, nameClass, readFields,
-  readSomeFields, yearMonthFromFields, type YearMonthGetters,
+  readSomeFields, toFields, yearMonthFromFields, type YearMonthGetters,
 } from './fields.js';
 import { createPlainDate, type PlainDate } from './plain-date.js';
 import { NOON, formatPlain } from './locale.js';
@@ -52,7 +52,7 @@ function toYearMonth(item: unknown, options: unknown = undefined): Slots {
   const parsed = parsePlainYearMonth(item);
   const calendar = canonicalizeCalendar(parsed.calendar ?? 'iso8601');
   getOverflow(options);
-  return { date: yearMonthFromFields({ year: parsed.year, month: parsed.month }, calendar, 'constrain'), calendar };
+  return { date: yearMonthFromFields(toFields({ ...parsed, day: 1 }, calendar), calendar, 'constrain'), calendar };
 }
 
 /** The first day of the month, which arithmetic starts from. The earliest month has none. */
@@ -144,7 +144,7 @@ export class PlainYearMonth {
   with(yearMonthLike: Api.PartialTemporalLike<Api.YearMonthLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
     const { date, calendar } = this.#slots;
     checkPartial(yearMonthLike);
-    const fields = mergeDate(date, readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS, calendar));
+    const fields = mergeDate(toFields(date, calendar), readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS, calendar));
     return createPlainYearMonth(yearMonthFromFields(fields, calendar, getOverflow(options)), calendar);
   }
 
@@ -178,7 +178,7 @@ export class PlainYearMonth {
     const { date, calendar } = this.#slots;
     if (!isObject(item)) throw new TypeError('Expected an object with a day');
     const { day } = readFields<{ day?: number }>(item, { day: DATE_FIELDS.day }, calendar);
-    return createPlainDate(dateFromFields({ year: date.year, month: date.month, day }, calendar, 'constrain'), calendar);
+    return createPlainDate(dateFromFields({ ...toFields(date, calendar), day }, calendar, 'constrain'), calendar);
   }
 
   toString(options: Api.PlainDateToStringOptions | undefined = undefined): string {
