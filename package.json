@@ -1,0 +1,56 @@
+{
+  "name": "temporalito",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A spec-faithful polyfill for the JavaScript Temporal API, designed for libraries",
+  "keywords": [
+    "temporal",
+    "polyfill",
+    "ponyfill",
+    "date",
+    "time",
+    "timezone",
+    "tc39"
+  ],
+  "license": "MIT",
+  "author": "jrodrigopuca",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jrodrigopuca/temporalito.git"
+  },
+  "bugs": "https://github.com/jrodrigopuca/temporalito/issues",
+  "homepage": "https://github.com/jrodrigopuca/temporalito#readme",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "temporal-native": "./dist/native.js",
+      "default": "./dist/index.js"
+    },
+    "./implementation": {
+      "types": "./dist/implementation.d.ts",
+      "default": "./dist/implementation.js"
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc",
+    "test": "node --test test/*.test.mjs",
+    "test:bundlers": "node --test test/bundlers.mjs",
+    "test262": "node scripts/test262.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "webpack": "^5.114.2"
+  }
+}

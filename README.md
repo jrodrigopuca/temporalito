@@ -1,0 +1,69 @@
+# temporalito
+
+A spec-faithful polyfill for the JavaScript [Temporal API](https://tc39.es/proposal-temporal/docs/), designed for libraries.
+
+> **Early development, not on npm yet.** Only `Temporal.PlainDate` (most of it) and `Temporal.Duration` exist, with the ISO 8601 calendar.
+
+```js
+import { Temporal } from 'temporalito'
+
+Temporal.PlainDate.from('2024-02-29').with({ year: 2025 }).toString() // '2025-02-28'
+```
+
+- Uses native `Temporal` when available and its own implementation otherwise.
+- Never modifies globals.
+- Accepts dates created by other Temporal implementations.
+
+## For libraries
+
+Keep `temporalito` in `dependencies` and out of your bundle, so that the final app can drop the implementation.
+Avoid `instanceof Temporal.PlainDate` on values you receive: they may come from another implementation. Use `Temporal.PlainDate.from(value)`.
+
+## For apps: drop the implementation
+
+If every environment you target has native Temporal, enable the `temporal-native` condition. It applies to all your dependencies at once.
+
+```js
+// Vite
+import { defaultClientConditions, defineConfig } from 'vite'
+export default defineConfig({ resolve: { conditions: ['temporal-native', ...defaultClientConditions] } })
+
+// webpack
+export default { resolve: { conditionNames: ['temporal-native', '...'] } }
+```
+
+```sh
+esbuild app.js --bundle --conditions=temporal-native
+node --conditions=temporal-native app.js
+```
+
+An environment without native Temporal then fails at startup with an explicit error.
+
+## Status
+
+| Area | State |
+|---|---|
+| `PlainDate`: creation, fields, arithmetic, comparison, `toString` | done |
+| `PlainDate`: conversions to other types, `toLocaleString` | pending |
+| `Duration` | done, except `relativeTo` with a time zone, which throws |
+| `PlainTime`, `PlainDateTime`, `Instant`, `ZonedDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Now` | pending |
+| Non-ISO calendars | pending |
+
+## Development
+
+Requires Node 22.12 or later. Node 26 is recommended, since the parity tests compare against its native Temporal.
+
+```sh
+npm install
+npm run build          # required before any of the tests
+npm test               # unit tests and parity with native Temporal
+npm run test:bundlers  # the condition in Vite, webpack and esbuild
+npm run test262        # official conformance suite, downloaded on first run
+```
+
+`src/core` is pure date arithmetic, `src/api` the spec-facing classes, and `src/index.ts` and `src/native.ts` the entries. Dependencies only point from entries to API to core.
+Design decisions are in [docs/adr](docs/adr/README.md): read them before changing the architecture.
+
+## License
+
+MIT
