@@ -46,7 +46,8 @@ const bundlers = {
   },
 };
 
-const MARKER = 'Invalid Temporal.PlainDate string';
+// Text that only the implementation contains
+const MARKER = 'Use Temporal.PlainDate.compare()';
 for (const [name, bundle] of Object.entries(bundlers)) {
   test(name, async (t) => {
     const full = await bundle([]);

@@ -2,6 +2,7 @@
 import type { Overflow } from '../core/iso.js';
 import { isOffsetString } from '../core/parse.js';
 import { ROUNDING_MODES, type RoundingMode } from '../core/rounding.js';
+import type { Precision } from '../core/time.js';
 import { UNITS, isDateUnit, largerUnit, type Unit } from '../core/units.js';
 
 export function isObject(value: unknown): value is Record<PropertyKey, unknown> {
@@ -124,8 +125,8 @@ export function checkIncrement(increment: number, unit: Unit): void {
   }
 }
 
-/** GetDifferenceSettings, for the types whose units all belong to one group */
-export function getDifferenceSettings(options: unknown, group: 'date' | 'time', defaultSmallest: Unit,
+/** GetDifferenceSettings. Leaves the rounding mode as given, also for since(). */
+export function getDifferenceSettings(options: unknown, group: 'date' | 'time' | 'datetime', defaultSmallest: Unit,
   defaultLargest: Unit) {
   const bag = getOptionsObject(options);
   const largest = getUnitOption(bag, 'largestUnit');
@@ -140,6 +141,42 @@ export function getDifferenceSettings(options: unknown, group: 'date' | 'time', 
   }
   checkIncrement(increment, smallestUnit);
   return { largestUnit, smallestUnit, increment, mode };
+}
+
+/** round() and total() accept a bare string as shorthand for their main option. */
+export function optionsOrShorthand(value: unknown, name: string): Record<PropertyKey, unknown> {
+  if (value === undefined) throw new TypeError('Options are required');
+  if (typeof value !== 'string') return getOptionsObject(value);
+  const options = Object.create(null) as Record<PropertyKey, unknown>;
+  options[name] = value;
+  return options;
+}
+
+/** GetTemporalFractionalSecondDigitsOption */
+function getFractionalDigits(options: Record<PropertyKey, unknown>): number | 'auto' {
+  const value = options['fractionalSecondDigits'];
+  if (value === undefined) return 'auto';
+  if (typeof value !== 'number') {
+    if (`${value as string}` !== 'auto') throw new RangeError('Invalid fractionalSecondDigits');
+    return 'auto';
+  }
+  const count = Math.floor(value);
+  if (!(count >= 0 && count <= 9)) throw new RangeError('fractionalSecondDigits must be from 0 to 9');
+  return count;
+}
+
+const UNIT_PRECISION: Readonly<Partial<Record<Unit, Precision>>> = {
+  minute: 'minute', second: 0, millisecond: 3, microsecond: 6, nanosecond: 9,
+};
+
+/** The options of toString() about seconds, in the order in which the spec reads them */
+export function getSecondsPrecision(options: Record<PropertyKey, unknown>): { precision: Precision; mode: RoundingMode } {
+  const digits = getFractionalDigits(options);
+  const mode = getRoundingMode(options, 'trunc');
+  const unit = checkUnit(getUnitOption(options, 'smallestUnit'), 'time');
+  const precision = unit === undefined ? digits : UNIT_PRECISION[unit];
+  if (precision === undefined) throw new RangeError(`smallestUnit not allowed here: ${unit}`);
+  return { precision, mode };
 }
 
 export function canonicalizeCalendar(id: string): string {

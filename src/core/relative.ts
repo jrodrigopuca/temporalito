@@ -6,32 +6,16 @@
 import {
   ZERO_DATE, addDaysToTime, checkTime, dateDuration, signOf, type InternalDuration,
 } from './duration.js';
-import { addDays, addToDate, compareISODate, dateUntil, toEpochDays, type DateDuration, type ISODate } from './iso.js';
+import { checkDateTime, compareDateTime, toEpochNs, type ISODateTime } from './datetime.js';
+import { addDays, addToDate, compareISODate, dateUntil, type DateDuration } from './iso.js';
 import { abs, compare, divideToNumber, roundToIncrement, roundsAwayFromZero, type RoundingMode } from './rounding.js';
 import { NS_PER, UNITS, isCalendarUnit, isDateUnit, largerUnit, type FixedUnit, type Unit } from './units.js';
-
-export interface ISODateTime {
-  readonly date: ISODate;
-  /** Nanoseconds since midnight */
-  readonly time: bigint;
-}
 
 interface Rounding {
   readonly largestUnit: Unit;
   readonly smallestUnit: Unit;
   readonly increment: number;
   readonly mode: RoundingMode;
-}
-
-export function toEpochNs({ date, time }: ISODateTime): bigint {
-  return BigInt(toEpochDays(date)) * NS_PER.day + time;
-}
-
-const MAX_EPOCH_NS = 8_640_000_000_000_000_000_000n;
-
-/** ISODateTimeWithinLimits: a day of slack on each side of the Instant range, exclusive. */
-function checkDateTime(dateTime: ISODateTime): void {
-  if (abs(toEpochNs(dateTime)) >= MAX_EPOCH_NS + NS_PER.day) throw new RangeError('Date and time are out of range');
 }
 
 /** DifferenceISODateTime */
@@ -168,7 +152,7 @@ export function roundRelative(duration: InternalDuration, start: ISODateTime, de
 
 /** DifferencePlainDateTimeWithRounding */
 export function differenceWithRounding(one: ISODateTime, two: ISODateTime, r: Rounding): InternalDuration {
-  if (compare(toEpochNs(one), toEpochNs(two)) === 0) return { date: ZERO_DATE, time: 0n };
+  if (compareDateTime(one, two) === 0) return { date: ZERO_DATE, time: 0n };
   checkDateTime(one);
   checkDateTime(two);
   const difference = differenceDateTime(one, two, r.largestUnit);
@@ -178,7 +162,7 @@ export function differenceWithRounding(one: ISODateTime, two: ISODateTime, r: Ro
 
 /** DifferencePlainDateTimeWithTotal */
 export function differenceWithTotal(one: ISODateTime, two: ISODateTime, unit: Unit): number {
-  if (compare(toEpochNs(one), toEpochNs(two)) === 0) return 0;
+  if (compareDateTime(one, two) === 0) return 0;
   checkDateTime(one);
   checkDateTime(two);
   const difference = differenceDateTime(one, two, unit);

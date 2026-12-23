@@ -3,21 +3,24 @@ import {
   fromInternal, largestUnitOf, negate, parseDuration, roundTime, signOf, toInternal, toInternalWith24HourDays,
   type DurationField, type DurationFields,
 } from '../core/duration.js';
+import { addToDateTime, type ISODateTime } from '../core/datetime.js';
 import { addToDate, toEpochDays, type ISODate } from '../core/iso.js';
-import { differenceWithRounding, differenceWithTotal, type ISODateTime } from '../core/relative.js';
+import { differenceWithRounding, differenceWithTotal } from '../core/relative.js';
 import { compare, divideToNumber, type RoundingMode } from '../core/rounding.js';
 import { NS_PER, isCalendarUnit, largerUnit, type FixedUnit, type Unit } from '../core/units.js';
 import {
-  checkIncrement, checkUnit, getOptionsObject, getRoundingIncrement, getRoundingMode, getUnitOption, isObject,
-  toIntegral,
+  checkIncrement, checkUnit, getOptionsObject, getRoundingIncrement, getRoundingMode, getSecondsPrecision,
+  getUnitOption, isObject, optionsOrShorthand, toIntegral,
 } from './abstract-ops.js';
+import { nameClass } from './fields.js';
 import type { PlainDate, PlainDateLike } from './plain-date.js';
+import type { PlainDateTime } from './plain-date-time.js';
 import { getRelativeTo } from './relative-to.js';
 
 export type DurationLike = Partial<Record<DurationField, number>>;
 type UnitName = Unit | `${Unit}s`;
 type SecondsUnit = 'second' | 'millisecond' | 'microsecond' | 'nanosecond';
-type RelativeTo = PlainDate | PlainDateLike | string;
+type RelativeTo = PlainDate | PlainDateTime | PlainDateLike | string;
 
 export interface DurationArithmeticOptions {
   relativeTo?: RelativeTo;
@@ -74,27 +77,10 @@ export function createDuration(f: DurationFields): Duration {
     f.microseconds, f.nanoseconds);
 }
 
-/** round() and total() accept a bare string as shorthand for their main option. */
-function optionsOrShorthand(value: unknown, name: string): Record<PropertyKey, unknown> {
-  if (value === undefined) throw new TypeError('Options are required');
-  if (typeof value !== 'string') return getOptionsObject(value);
-  const options = Object.create(null) as Record<PropertyKey, unknown>;
-  options[name] = value;
-  return options;
-}
-
 /** Start and end of the duration when counted from a date's midnight */
 function span(fields: DurationFields, relativeTo: ISODate): [ISODateTime, ISODateTime] {
-  const { date, time } = toInternalWith24HourDays(fields);
-  // Floor division: the time of day is never negative
-  let days = time / NS_PER.day;
-  let timeOfDay = time % NS_PER.day;
-  if (timeOfDay < 0n) {
-    timeOfDay += NS_PER.day;
-    days -= 1n;
-  }
-  const end = addToDate(relativeTo, { ...date, days: Number(days) }, 'constrain');
-  return [{ date: relativeTo, time: 0n }, { date: end, time: timeOfDay }];
+  const start = { date: relativeTo, time: 0n };
+  return [start, addToDateTime(start, toInternalWith24HourDays(fields), 'constrain')];
 }
 
 /** DateDurationDays */
@@ -115,28 +101,13 @@ function addDurations(one: DurationFields, two: DurationFields): Duration {
   return createDuration(fromInternal({ date: ZERO_DATE, time }, largestUnit));
 }
 
-/** GetTemporalFractionalSecondDigitsOption */
-function getFractionalDigits(options: Record<PropertyKey, unknown>): number | 'auto' {
-  const value = options['fractionalSecondDigits'];
-  if (value === undefined) return 'auto';
-  if (typeof value !== 'number') {
-    if (`${value as string}` !== 'auto') throw new RangeError('Invalid fractionalSecondDigits');
-    return 'auto';
-  }
-  const count = Math.floor(value);
-  if (!(count >= 0 && count <= 9)) throw new RangeError('fractionalSecondDigits must be from 0 to 9');
-  return count;
-}
-
 // Optional parameters are written `x = undefined` so that `length` matches the spec.
 export class Duration {
   readonly #fields: DurationFields;
 
   static {
     getFields = (value) => (#fields in value ? value.#fields : undefined);
-    // Bundlers and minifiers rename classes; the spec fixes this name.
-    Object.defineProperty(this, 'name', { value: 'Duration', configurable: true });
-    Object.defineProperty(this.prototype, Symbol.toStringTag, { value: 'Temporal.Duration', configurable: true });
+    nameClass(this, 'Duration');
   }
 
   declare readonly [Symbol.toStringTag]: 'Temporal.Duration';
@@ -262,17 +233,8 @@ export class Duration {
   toString(options: DurationToStringOptions | undefined = undefined): string {
     const fields = this.#fields;
     const bag = getOptionsObject(options);
-    const digits = getFractionalDigits(bag);
-    const mode = getRoundingMode(bag, 'trunc');
-    const smallestUnit = checkUnit(getUnitOption(bag, 'smallestUnit'), 'time');
-    if (smallestUnit === 'hour' || smallestUnit === 'minute') {
-      throw new RangeError(`smallestUnit not allowed here: ${smallestUnit}`);
-    }
-    // ToSecondsStringPrecisionRecord, with every precision as a number of digits
-    const precision =
-      smallestUnit === undefined
-        ? digits
-        : { second: 0, millisecond: 3, microsecond: 6, nanosecond: 9 }[smallestUnit as SecondsUnit];
+    const { precision, mode } = getSecondsPrecision(bag);
+    if (precision === 'minute') throw new RangeError('smallestUnit not allowed here: minute');
     if (precision === 'auto' || precision === 9) return formatDuration(fields, precision);
     const { date, time } = toInternal(fields);
     const rounded = roundTime(time, 10 ** (9 - precision), 'nanosecond', mode);
