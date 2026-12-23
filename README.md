@@ -2,7 +2,7 @@
 
 A spec-faithful polyfill for the JavaScript [Temporal API](https://tc39.es/proposal-temporal/docs/), designed for libraries.
 
-> **Early development, not on npm yet.** All of `Temporal` exists except `toLocaleString`, with the ISO 8601 calendar only.
+> **Early development, not on npm yet.** All of `Temporal` exists, with the ISO 8601 calendar only.
 
 ```js
 import { Temporal } from 'temporalito'
@@ -12,7 +12,8 @@ Temporal.PlainDate.from('2024-02-29').with({ year: 2025 }).toString() // '2025-0
 
 - Uses native `Temporal` when available and its own implementation otherwise.
 - Never modifies globals.
-- Accepts dates created by other Temporal implementations.
+- Accepts dates created by other Temporal implementations, also in TypeScript.
+- Does not teach `Intl.DateTimeFormat` to format its objects, which would mean modifying a global: use `toLocaleString()`.
 
 ## For libraries
 
@@ -43,8 +44,8 @@ An environment without native Temporal then fails at startup with an explicit er
 
 | Area | State |
 |---|---|
-| All the classes and `Temporal.Now` | done; passes test262 (`built-ins/Temporal`) |
-| `toLocaleString` | pending, except in `Duration` |
+| All the classes, `Temporal.Now` and `toLocaleString` | done; passes test262 (`built-ins/Temporal`) |
+| Types | interchangeable with the native ones of TypeScript |
 | Non-ISO calendars | pending |
 
 ## Development

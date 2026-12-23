@@ -11,7 +11,7 @@ import { formatOffset, parseOffset } from './parse.js';
 import type { ISODate } from './iso.js';
 import { floorDivide, roundToIncrement } from './rounding.js';
 import { NS_PER } from './units.js';
-import { fixZoneCase } from './zone-names.js';
+import { fixZoneCase, isIanaName } from './zone-names.js';
 
 export type Disambiguation = 'compatible' | 'earlier' | 'later' | 'reject';
 
@@ -37,6 +37,7 @@ const primaryName = (zone: string): string => formatterFor(zone).resolvedOptions
 /** The name with its proper case, keeping aliases. Throws a RangeError unless the engine knows it. */
 export function resolveZone(zone: string): string {
   if (isOffset(zone)) return zone;
+  if (!isIanaName(zone)) throw new RangeError(`Not an IANA time zone: ${zone}`);
   const primary = primaryName(zone);
   return primary.toLowerCase() === zone.toLowerCase() ? primary : fixZoneCase(zone);
 }

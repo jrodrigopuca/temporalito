@@ -61,6 +61,19 @@ test('days counted up to the second half of a repeated hour', () => {
   assert.equal(days('ceil'), 4);
 });
 
+test('names that only ICU knows are refused, since they are ambiguous', () => {
+  for (const name of ['PST', 'ist', 'SystemV/PST8']) assert.throws(() => new ZonedDateTime(0n, name), RangeError);
+  for (const name of ['EST', 'GB', 'PRC']) assert.equal(new ZonedDateTime(0n, name).timeZoneId, name);
+});
+
+test('rounding a time that comes after the start of the next day', () => {
+  // At 02:00 on March 5 the clock went back to 23:00 on March 4
+  const late = zoned('2010-03-04T23:10+08:00[Antarctica/Casey]');
+  const day = (roundingMode) => late.round({ smallestUnit: 'day', roundingMode }).toString();
+  assert.equal(day('floor'), '2010-03-04T00:00:00+11:00[Antarctica/Casey]');
+  assert.equal(day('ceil'), '2010-03-05T00:00:00+11:00[Antarctica/Casey]');
+});
+
 test('conversions', () => {
   const instant = Instant.from('2024-07-01T10:00Z');
   const madrid = instant.toZonedDateTimeISO('Europe/Madrid');

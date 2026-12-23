@@ -23,39 +23,21 @@ import {
   toOffsetString, toPrecision,
 } from './abstract-ops.js';
 import {
-  bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, toCalendarId, type ShowCalendar,
+  bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, toCalendarId,
 } from './calendar.js';
-import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
+import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_GETTERS, DATE_TIME_FIELDS, TIME_GETTERS, completeTime, dateFromFields, defineGetters, mergeDate, nameClass,
   readFields, readSomeFields, type DateFields, type DateGetters, type PartialTime,
 } from './fields.js';
 import { Instant, toBigInt } from './instant.js';
-import {
-  createPlainDate, type AssignmentOptions, type CalendarLike, type DifferenceOptions, type PlainDate,
-  type PlainDateLike,
-} from './plain-date.js';
+import { createPlainDate, type PlainDate } from './plain-date.js';
 import { createPlainDateTime, getRoundOptions, type DateTimeSlots, type PlainDateTime } from './plain-date-time.js';
-import {
-  createPlainTime, toTime, type PlainTime, type PlainTimeLike, type RoundOptions, type TimeArgument,
-  type TimeToStringOptions,
-} from './plain-time.js';
-import { timeZoneArgument, toTimeZoneId, type TimeZoneLike } from './time-zone.js';
+import { createPlainTime, toTime, type PlainTime } from './plain-time.js';
+import { timeZoneArgument, toTimeZoneId } from './time-zone.js';
+import { formatExact } from './locale.js';
+import type { Temporal as Api } from '../types.js';
 
-export interface ZonedDateTimeLike extends PlainDateLike, PartialTime {
-  timeZone?: TimeZoneLike;
-  offset?: string;
-}
-export interface ZonedAssignmentOptions extends AssignmentOptions {
-  disambiguation?: Disambiguation;
-  offset?: OffsetOption;
-}
-export interface ZonedDateTimeToStringOptions extends TimeToStringOptions {
-  calendarName?: ShowCalendar;
-  offset?: 'auto' | 'never';
-  timeZoneName?: 'auto' | 'never' | 'critical';
-}
-export type ZonedArgument = ZonedDateTime | ZonedDateTimeLike | string;
 
 interface Slots extends Zoned {
   readonly calendar: string;
@@ -211,13 +193,13 @@ export class ZonedDateTime {
     this.#slots = { epochNs, zone, calendar: calendarArgument(calendar) };
   }
 
-  static from(item: ZonedArgument, options: ZonedAssignmentOptions | undefined = undefined): ZonedDateTime {
+  static from(item: Api.ZonedDateTimeLike, options: Api.ZonedDateTimeFromOptions | undefined = undefined): ZonedDateTime {
     const { epochNs, zone, calendar } = toZoned(item, options);
     return createZonedDateTime(epochNs, zone, calendar);
   }
 
   /** By exact time, whatever the time zones */
-  static compare(one: ZonedArgument, two: ZonedArgument): -1 | 0 | 1 {
+  static compare(one: Api.ZonedDateTimeLike, two: Api.ZonedDateTimeLike): -1 | 0 | 1 {
     const a = toZoned(one).epochNs;
     const b = toZoned(two).epochNs;
     return a < b ? -1 : a > b ? 1 : 0;
@@ -251,8 +233,8 @@ export class ZonedDateTime {
   }
 
   with(
-    like: DateFields & PlainTimeLike & { offset?: string },
-    options: ZonedAssignmentOptions | undefined = undefined,
+    like: Api.PartialTemporalLike<Api.ZonedDateTimeLikeObject>,
+    options: Api.ZonedDateTimeFromOptions | undefined = undefined,
   ): ZonedDateTime {
     const { zone, epochNs, calendar } = this.#slots;
     checkPartial(like);
@@ -268,7 +250,7 @@ export class ZonedDateTime {
   }
 
   /** The start of the day unless a time is given */
-  withPlainTime(time: TimeArgument | undefined = undefined): ZonedDateTime {
+  withPlainTime(time: Api.PlainTimeLike | undefined = undefined): ZonedDateTime {
     const { zone, calendar } = this.#slots;
     const { date } = getLocal(this);
     const epochNs =
@@ -277,36 +259,36 @@ export class ZonedDateTime {
   }
 
   /** The same instant, elsewhere */
-  withTimeZone(timeZone: TimeZoneLike): ZonedDateTime {
+  withTimeZone(timeZone: Api.TimeZoneLike): ZonedDateTime {
     const { epochNs, calendar } = this.#slots;
     return createZonedDateTime(epochNs, toTimeZoneId(timeZone), calendar);
   }
 
-  withCalendar(calendar: CalendarLike): ZonedDateTime {
+  withCalendar(calendar: Api.CalendarLike): ZonedDateTime {
     const { epochNs, zone } = this.#slots;
     return createZonedDateTime(epochNs, zone, toCalendarId(calendar));
   }
 
-  add(duration: Duration | DurationLike | string, options: AssignmentOptions | undefined = undefined): ZonedDateTime {
+  add(duration: Api.DurationLike, options: Api.OverflowOptions | undefined = undefined): ZonedDateTime {
     return addDuration(this.#slots, duration, options, false);
   }
 
   subtract(
-    duration: Duration | DurationLike | string,
-    options: AssignmentOptions | undefined = undefined,
+    duration: Api.DurationLike,
+    options: Api.OverflowOptions | undefined = undefined,
   ): ZonedDateTime {
     return addDuration(this.#slots, duration, options, true);
   }
 
-  until(other: ZonedArgument, options: DifferenceOptions<Unit> | undefined = undefined): Duration {
+  until(other: Api.ZonedDateTimeLike, options: Api.RoundingOptionsWithLargestUnit<Unit> | undefined = undefined): Duration {
     return difference(this.#slots, other, options, false);
   }
 
-  since(other: ZonedArgument, options: DifferenceOptions<Unit> | undefined = undefined): Duration {
+  since(other: Api.ZonedDateTimeLike, options: Api.RoundingOptionsWithLargestUnit<Unit> | undefined = undefined): Duration {
     return difference(this.#slots, other, options, true);
   }
 
-  round(roundTo: RoundOptions<'day' | TimeUnit> | 'day' | 'days' | TimeUnit | `${TimeUnit}s`): ZonedDateTime {
+  round(roundTo: Api.RoundingOptions<'day' | TimeUnit> | 'day' | 'days' | TimeUnit | `${TimeUnit}s`): ZonedDateTime {
     const { epochNs, zone, calendar } = this.#slots;
     const { increment, mode, unit } = getRoundOptions(roundTo);
     if (unit === 'nanosecond' && increment === 1) return createZonedDateTime(epochNs, zone, calendar);
@@ -315,7 +297,9 @@ export class ZonedDateTime {
     if (unit === 'day') {
       const start = startOfDay(zone, date);
       const length = startOfDay(zone, addDays(date, 1)) - start;
-      result = checkEpochNs(start + roundToIncrement(epochNs - start, length, mode));
+      // The clock may go back to a day after the next one has begun: such times still count as the end of theirs
+      const progress = epochNs - start < length ? epochNs - start : length - 1n;
+      result = checkEpochNs(start + roundToIncrement(progress, length, mode));
     } else {
       const local = balanceDateTime(date, roundTimeOfDay(time, increment, unit, mode));
       // Keeping the offset, if still possible, tells apart the two halves of a repeated hour
@@ -326,7 +310,7 @@ export class ZonedDateTime {
   }
 
   /** Whether instant, time zone and calendar are all the same */
-  equals(other: ZonedArgument): boolean {
+  equals(other: Api.ZonedDateTimeLike): boolean {
     const { epochNs, zone, calendar } = this.#slots;
     const that = toZoned(other);
     return epochNs === that.epochNs && sameZone(zone, that.zone) && calendar === that.calendar;
@@ -367,7 +351,7 @@ export class ZonedDateTime {
     return createPlainDateTime(getLocal(this), calendar);
   }
 
-  toString(options: ZonedDateTimeToStringOptions | undefined = undefined): string {
+  toString(options: Api.ZonedDateTimeToStringOptions | undefined = undefined): string {
     const { epochNs, zone, calendar } = this.#slots;
     const bag = getOptionsObject(options);
     const showCalendar = getShowCalendar(bag);
@@ -385,6 +369,14 @@ export class ZonedDateTime {
       showZone === 'never' ? '' : `[${showZone === 'critical' ? '!' : ''}${zone}]`,
       formatCalendar(calendar, showCalendar),
     ].join('');
+  }
+
+  toLocaleString(
+    locales: Intl.LocalesArgument = undefined,
+    options: Api.ZonedDateTimeToLocaleStringOptions | undefined = undefined,
+  ): string {
+    const { epochNs, zone } = this.#slots;
+    return formatExact(epochNs, zone, locales, options);
   }
 
   toJSON(): string {

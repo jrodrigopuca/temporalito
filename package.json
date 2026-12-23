@@ -30,12 +30,12 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/implementation.d.ts",
+      "types": "./dist/types.d.ts",
       "temporal-native": "./dist/native.js",
       "default": "./dist/index.js"
     },
     "./implementation": {
-      "types": "./dist/implementation.d.ts",
+      "types": "./dist/types.d.ts",
       "default": "./dist/implementation.js"
     }
   },

@@ -20,29 +20,20 @@ import {
 import {
   bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, toCalendarId, type ShowCalendar,
 } from './calendar.js';
-import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
+import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_GETTERS, DATE_TIME_FIELDS, TIME_GETTERS, completeTime, dateFromFields, defineGetters, mergeDate, nameClass,
-  readFields, readSomeFields, type DateFields, type DateGetters, type PartialTime,
+  readFields, readSomeFields, type DateGetters,
 } from './fields.js';
-import {
-  createPlainDate, plainDateSlots, type AssignmentOptions, type CalendarLike, type DifferenceOptions, type PlainDate,
-  type PlainDateLike,
-} from './plain-date.js';
-import {
-  createPlainTime, toTimeOrMidnight, type PlainTime, type PlainTimeLike, type RoundOptions, type TimeArgument,
-  type TimeToStringOptions,
-} from './plain-time.js';
-import { toTimeZoneId, type TimeZoneLike } from './time-zone.js';
+import { createPlainDate, plainDateSlots, type PlainDate } from './plain-date.js';
+import { createPlainTime, toTimeOrMidnight, type PlainTime } from './plain-time.js';
+import { toTimeZoneId } from './time-zone.js';
 import {
   createZonedDateTime, getDisambiguation, zonedLocalSlots, type ZonedDateTime,
 } from './zoned-date-time.js';
+import { formatPlain } from './locale.js';
+import type { Temporal as Api } from '../types.js';
 
-export interface PlainDateTimeLike extends PlainDateLike, PartialTime {}
-export interface PlainDateTimeToStringOptions extends TimeToStringOptions {
-  calendarName?: ShowCalendar;
-}
-export type DateTimeArgument = PlainDateTime | PlainDate | ZonedDateTime | PlainDateTimeLike | string;
 
 export interface DateTimeSlots {
   readonly dateTime: ISODateTime;
@@ -166,12 +157,12 @@ export class PlainDateTime {
     this.#slots = { dateTime, date, calendar: id };
   }
 
-  static from(item: DateTimeArgument, options: AssignmentOptions | undefined = undefined): PlainDateTime {
+  static from(item: Api.PlainDateTimeLike, options: Api.OverflowOptions | undefined = undefined): PlainDateTime {
     const { dateTime, calendar } = toDateTime(item, options);
     return createPlainDateTime(dateTime, calendar);
   }
 
-  static compare(one: DateTimeArgument, two: DateTimeArgument): -1 | 0 | 1 {
+  static compare(one: Api.PlainDateTimeLike, two: Api.PlainDateTimeLike): -1 | 0 | 1 {
     const a = toDateTime(one);
     const b = toDateTime(two);
     return compareDateTime(a.dateTime, b.dateTime);
@@ -181,7 +172,7 @@ export class PlainDateTime {
     return this.#slots.calendar;
   }
 
-  with(dateTimeLike: DateFields & PlainTimeLike, options: AssignmentOptions | undefined = undefined): PlainDateTime {
+  with(dateTimeLike: Api.PartialTemporalLike<Api.DateTimeLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainDateTime {
     const { dateTime, calendar } = this.#slots;
     checkPartial(dateTimeLike);
     const changes = readSomeFields(dateTimeLike, DATE_TIME_FIELDS);
@@ -192,49 +183,49 @@ export class PlainDateTime {
   }
 
   /** Midnight unless a time is given */
-  withPlainTime(time: TimeArgument | undefined = undefined): PlainDateTime {
+  withPlainTime(time: Api.PlainTimeLike | undefined = undefined): PlainDateTime {
     const { date, calendar } = this.#slots;
     return createPlainDateTime({ date, time: toTimeOrMidnight(time) }, calendar);
   }
 
-  withCalendar(calendar: CalendarLike): PlainDateTime {
+  withCalendar(calendar: Api.CalendarLike): PlainDateTime {
     return createPlainDateTime(this.#slots.dateTime, toCalendarId(calendar));
   }
 
-  add(duration: Duration | DurationLike | string, options: AssignmentOptions | undefined = undefined): PlainDateTime {
+  add(duration: Api.DurationLike, options: Api.OverflowOptions | undefined = undefined): PlainDateTime {
     return addDuration(this.#slots, duration, options, 1);
   }
 
   subtract(
-    duration: Duration | DurationLike | string,
-    options: AssignmentOptions | undefined = undefined,
+    duration: Api.DurationLike,
+    options: Api.OverflowOptions | undefined = undefined,
   ): PlainDateTime {
     return addDuration(this.#slots, duration, options, -1);
   }
 
-  until(other: DateTimeArgument, options: DifferenceOptions<Unit> | undefined = undefined): Duration {
+  until(other: Api.PlainDateTimeLike, options: Api.RoundingOptionsWithLargestUnit<Unit> | undefined = undefined): Duration {
     return difference(this.#slots, other, options, false);
   }
 
-  since(other: DateTimeArgument, options: DifferenceOptions<Unit> | undefined = undefined): Duration {
+  since(other: Api.PlainDateTimeLike, options: Api.RoundingOptionsWithLargestUnit<Unit> | undefined = undefined): Duration {
     return difference(this.#slots, other, options, true);
   }
 
-  round(roundTo: RoundOptions<'day' | TimeUnit> | 'day' | 'days' | TimeUnit | `${TimeUnit}s`): PlainDateTime {
+  round(roundTo: Api.RoundingOptions<'day' | TimeUnit> | 'day' | 'days' | TimeUnit | `${TimeUnit}s`): PlainDateTime {
     const { dateTime, calendar } = this.#slots;
     const { increment, mode, unit } = getRoundOptions(roundTo);
     const time = roundTimeOfDay(dateTime.time, increment, unit, mode);
     return createPlainDateTime(balanceDateTime(dateTime.date, time), calendar);
   }
 
-  equals(other: DateTimeArgument): boolean {
+  equals(other: Api.PlainDateTimeLike): boolean {
     const { dateTime, calendar } = this.#slots;
     const that = toDateTime(other);
     return compareDateTime(dateTime, that.dateTime) === 0 && calendar === that.calendar;
   }
 
   toZonedDateTime(
-    timeZone: TimeZoneLike,
+    timeZone: Api.TimeZoneLike,
     options: { disambiguation?: Disambiguation } | undefined = undefined,
   ): ZonedDateTime {
     const { dateTime, calendar } = this.#slots;
@@ -252,7 +243,7 @@ export class PlainDateTime {
     return createPlainTime(this.#slots.dateTime.time);
   }
 
-  toString(options: PlainDateTimeToStringOptions | undefined = undefined): string {
+  toString(options: Api.PlainDateTimeToStringOptions | undefined = undefined): string {
     const { dateTime, calendar } = this.#slots;
     const bag = getOptionsObject(options);
     const show = getShowCalendar(bag);
@@ -260,6 +251,14 @@ export class PlainDateTime {
     const rounded = balanceDateTime(dateTime.date, roundToPrecision(dateTime.time, precision, mode));
     checkDateTime(rounded);
     return format(rounded, calendar, precision, show);
+  }
+
+  toLocaleString(
+    locales: Intl.LocalesArgument = undefined,
+    options: Intl.DateTimeFormatOptions | undefined = undefined,
+  ): string {
+    const { dateTime } = this.#slots;
+    return formatPlain('dateTime', dateTime, locales, options);
   }
 
   toJSON(): string {

@@ -1,4 +1,11 @@
-/** Letter case of time zone names, for the aliases that Intl replaces instead of returning. */
+/** What Intl does not tell about time zone names. */
+
+/** Names that ICU accepts and IANA does not have. Most are ambiguous: IST is India, Israel and Ireland. */
+const NOT_IANA =
+  /^(?:act|aet|agt|art|ast|bet|bst|cat|cnt|cst|ctt|eat|ect|iet|ist|jst|mit|net|nst|plt|pnt|prt|pst|sst|vst|systemv\/.*)$/i;
+
+export const isIanaName = (name: string): boolean => !NOT_IANA.test(name);
+
 
 const SPECIAL: Readonly<Record<string, string>> = {
   'gb-eire': 'GB-Eire', 'nz-chat': 'NZ-CHAT', 'w-su': 'W-SU',
@@ -9,6 +16,7 @@ const SPECIAL: Readonly<Record<string, string>> = {
 };
 const LOWERCASE_WORDS = /^(?:au|es|of)$/;
 
+/** Proper letter case, for the aliases that Intl replaces instead of returning */
 export function fixZoneCase(name: string): string {
   const parts = name.toLowerCase().split('/');
   return parts.map((part) => {

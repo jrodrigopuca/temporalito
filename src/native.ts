@@ -1,11 +1,11 @@
 /** Entry chosen by the "temporal-native" condition. Must never import the implementation at runtime. */
-import type { Temporal as Implementation } from './implementation.js';
+import type { Temporal as Api } from './types.js';
 
-const native = (globalThis as { Temporal?: typeof Implementation }).Temporal;
+const native = (globalThis as { Temporal?: typeof Api }).Temporal;
 if (!native) {
   throw new Error(
     'temporalito: this app was built with the "temporal-native" condition, but this environment has no native Temporal.',
   );
 }
 
-export const Temporal: typeof Implementation = native;
+export const Temporal: typeof Api = native;

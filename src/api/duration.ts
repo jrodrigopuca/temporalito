@@ -6,7 +6,7 @@ import {
 import { addToDateTime, type ISODateTime } from '../core/datetime.js';
 import { addToDate, toEpochDays, type ISODate } from '../core/iso.js';
 import { differenceWithRounding, differenceWithTotal } from '../core/relative.js';
-import { compare, divideToNumber, type RoundingMode } from '../core/rounding.js';
+import { compare, divideToNumber } from '../core/rounding.js';
 import { addZoned, differenceZonedWithRounding, differenceZonedWithTotal } from '../core/zoned.js';
 import { NS_PER, isCalendarUnit, isDateUnit, largerUnit, type FixedUnit, type Unit } from '../core/units.js';
 import {
@@ -14,35 +14,10 @@ import {
   getUnitOption, isObject, optionsOrShorthand, toIntegral,
 } from './abstract-ops.js';
 import { nameClass } from './fields.js';
-import type { PlainDate, PlainDateLike } from './plain-date.js';
-import type { PlainDateTime } from './plain-date-time.js';
 import { getRelativeTo } from './relative-to.js';
-import type { ZonedDateTime, ZonedDateTimeLike } from './zoned-date-time.js';
+import type { Temporal as Api } from '../types.js';
 
-export type DurationLike = Partial<Record<DurationField, number>>;
-type UnitName = Unit | `${Unit}s`;
-type SecondsUnit = 'second' | 'millisecond' | 'microsecond' | 'nanosecond';
-type RelativeTo = PlainDate | PlainDateTime | ZonedDateTime | PlainDateLike | ZonedDateTimeLike | string;
 
-export interface DurationArithmeticOptions {
-  relativeTo?: RelativeTo;
-}
-export interface DurationRoundOptions {
-  largestUnit?: 'auto' | UnitName;
-  smallestUnit?: UnitName;
-  roundingIncrement?: number;
-  roundingMode?: RoundingMode;
-  relativeTo?: RelativeTo;
-}
-export interface DurationTotalOptions {
-  unit: UnitName;
-  relativeTo?: RelativeTo;
-}
-export interface DurationToStringOptions {
-  fractionalSecondDigits?: 'auto' | number;
-  smallestUnit?: SecondsUnit | `${SecondsUnit}s`;
-  roundingMode?: RoundingMode;
-}
 
 // Assigned from inside the class, the only place that can see the private slot.
 let getFields: (value: object) => DurationFields | undefined;
@@ -50,9 +25,9 @@ let getFields: (value: object) => DurationFields | undefined;
 const ALPHABETICAL_FIELDS = [...DURATION_FIELDS].sort();
 
 /** ToTemporalPartialDurationRecord */
-function readFields(value: unknown): DurationLike {
+function readFields(value: unknown): Partial<DurationFields> {
   if (!isObject(value)) throw new TypeError('Expected an object with duration fields');
-  const fields: DurationLike = {};
+  const fields: Partial<Record<DurationField, number>> = {};
   for (let i = 0; i < ALPHABETICAL_FIELDS.length; i++) {
     const name = ALPHABETICAL_FIELDS[i]!;
     const field = value[name];
@@ -133,12 +108,12 @@ export class Duration {
     this.#fields = fields;
   }
 
-  static from(item: Duration | DurationLike | string): Duration {
+  static from(item: Api.DurationLike): Duration {
     return createDuration(toDurationFields(item));
   }
 
-  static compare(one: Duration | DurationLike | string, two: Duration | DurationLike | string,
-    options: DurationArithmeticOptions | undefined = undefined): -1 | 0 | 1 {
+  static compare(one: Api.DurationLike, two: Api.DurationLike,
+    options: Api.DurationRelativeToOptions | undefined = undefined): -1 | 0 | 1 {
     const a = toDurationFields(one);
     const b = toDurationFields(two);
     const { date, zoned } = getRelativeTo(getOptionsObject(options));
@@ -165,7 +140,7 @@ export class Duration {
   get sign(): -1 | 0 | 1 { return signOf(this.#fields); }
   get blank(): boolean { return signOf(this.#fields) === 0; }
 
-  with(durationLike: DurationLike): Duration {
+  with(durationLike: Api.DurationLikeObject): Duration {
     return createDuration({ ...this.#fields, ...readFields(durationLike) });
   }
 
@@ -178,15 +153,15 @@ export class Duration {
     return createDuration(signOf(fields) < 0 ? negate(fields) : fields);
   }
 
-  add(other: Duration | DurationLike | string): Duration {
+  add(other: Api.DurationLike): Duration {
     return addDurations(this.#fields, toDurationFields(other));
   }
 
-  subtract(other: Duration | DurationLike | string): Duration {
+  subtract(other: Api.DurationLike): Duration {
     return addDurations(this.#fields, negate(toDurationFields(other)));
   }
 
-  round(roundTo: DurationRoundOptions | UnitName): Duration {
+  round(roundTo: Api.DurationRoundingOptions | Api.PluralizeUnit<Unit>): Duration {
     const fields = this.#fields;
     const options = optionsOrShorthand(roundTo, 'smallestUnit');
     const largestOption = getUnitOption(options, 'largestUnit');
@@ -229,7 +204,7 @@ export class Duration {
     return createDuration(fromInternal({ date: ZERO_DATE, time: rounded }, largestUnit));
   }
 
-  total(totalOf: DurationTotalOptions | UnitName): number {
+  total(totalOf: Api.DurationTotalOptions | Api.PluralizeUnit<Unit>): number {
     const fields = this.#fields;
     const options = optionsOrShorthand(totalOf, 'unit');
     const { date, zoned } = getRelativeTo(options);
@@ -246,7 +221,7 @@ export class Duration {
     return divideToNumber(toInternalWith24HourDays(fields).time, NS_PER[unit]);
   }
 
-  toString(options: DurationToStringOptions | undefined = undefined): string {
+  toString(options: Api.DurationToStringOptions | undefined = undefined): string {
     const fields = this.#fields;
     const bag = getOptionsObject(options);
     const { precision, mode } = getSecondsPrecision(bag);

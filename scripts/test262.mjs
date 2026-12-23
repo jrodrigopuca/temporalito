@@ -1,8 +1,7 @@
 /**
  * Runs the official test262 tests of Temporal against our implementation.
  * Usage: npm run test262 [-- filter]
- * Methods still to be written are listed in PENDING, and implemented methods whose tests need
- * other Temporal classes in test262-expected-failures.txt. Both are reported. The run fails on
+ * Tests that fail for a known reason are listed in test262-expected-failures.txt. The run fails on
  * any unlisted failure and on any listed test that now passes.
  */
 import { execFileSync } from 'node:child_process';
@@ -13,8 +12,7 @@ import { build } from 'esbuild';
 
 const REVISION = '3bdf15a6e251c469fea90cc613486b84272785a7';
 const ROOT = 'test/built-ins/Temporal';
-const PENDING = ['Instant', 'PlainDate', 'PlainDateTime', 'PlainMonthDay', 'PlainTime', 'PlainYearMonth', 'ZonedDateTime']
-  .map((name) => `${name}/prototype/toLocaleString`);
+const INTL = 'test/intl402/Temporal';
 
 const expected = new Set(readFileSync(new URL('test262-expected-failures.txt', import.meta.url), 'utf8')
   .split('\n').filter((line) => line && !line.startsWith('#')));
@@ -25,9 +23,13 @@ if (!existsSync(cache)) {
   execFileSync('git', ['init', '-q', cache]);
   git('remote', 'add', 'origin', 'https://github.com/tc39/test262.git');
 }
-git('sparse-checkout', 'set', 'harness', ROOT);
-git('fetch', '-q', '--depth=1', '--filter=blob:none', 'origin', REVISION);
-git('checkout', '-q', '--force', 'FETCH_HEAD');
+git('sparse-checkout', 'set', 'harness', ROOT, INTL);
+try {
+  git('rev-parse', '-q', '--verify', 'refs/pinned/' + REVISION);
+} catch {
+  git('fetch', '-q', '--depth=1', '--filter=blob:none', 'origin', `${REVISION}:refs/pinned/${REVISION}`);
+}
+git('checkout', '-q', '--force', REVISION);
 
 const { outputFiles } = await build({ entryPoints: ['dist/implementation.js'], bundle: true, write: false,
   format: 'iife', globalName: '__temporalito' });
@@ -43,23 +45,19 @@ const include = (name) => {
   return harness.get(name);
 };
 
-const suite = join(cache, ROOT);
 const filter = process.argv[2] ?? '';
-const files = readdirSync(suite, { recursive: true })
+const files = [ROOT, INTL].flatMap((dir) => readdirSync(join(cache, dir), { recursive: true }).map((f) => `${dir.slice(5)}/${f}`))
   .filter((f) => f.endsWith('.js') && f.includes(filter)).sort();
 let passed = 0;
-let pending = 0;
 const failures = [];
 
 for (const file of files) {
-  if (PENDING.some((dir) => file.startsWith(`${dir}/`))) {
-    pending++;
-    continue;
-  }
-  const source = readFileSync(join(suite, file), 'utf8');
+  const source = readFileSync(join(cache, 'test', file), 'utf8');
   const meta = /\/\*---([\s\S]*?)---\*\//.exec(source)[1];
   const list = (key) => (new RegExp(`^${key}:\\s*\\[([^\\]]*)\\]`, 'm').exec(meta)?.[1] ?? '')
     .split(',').map((s) => s.trim()).filter(Boolean);
+  // Node 22 lacks it
+  if (list('features').includes('Intl.DurationFormat') && !Intl.DurationFormat) continue;
   const flags = list('flags');
   // Fail loudly on metadata this small runner does not implement.
   if (/^negative:/m.test(meta) || /^includes:\s*$/m.test(meta) || flags.some((f) => !['onlyStrict', 'noStrict'].includes(f))) {
@@ -72,7 +70,7 @@ for (const file of files) {
       const context = vm.createContext({});
       install.runInContext(context);
       for (const name of ['assert.js', 'sta.js', ...list('includes')]) include(name).runInContext(context);
-      vm.runInContext((strict ? '"use strict";\n' : '') + source, context, { filename: relative('.', join(suite, file)) });
+      vm.runInContext((strict ? '"use strict";\n' : '') + source, context, { filename: relative('.', join(cache, 'test', file)) });
     }
     passed++;
   } catch (error) {
@@ -80,12 +78,15 @@ for (const file of files) {
   }
 }
 
-const unexpected = failures.filter(([file]) => !expected.has(file));
+// Most of intl402 exercises other calendars: too many tests to list one by one
+const isCalendar = ([file, reason]) => file.startsWith('intl402') && /Unsupported calendar/.test(reason);
+const calendars = failures.filter(isCalendar).length;
+const unexpected = failures.filter((failure) => !expected.has(failure[0]) && !isCalendar(failure));
 const failed = new Set(failures.map(([file]) => file));
 const fixed = [...expected].filter((file) => file.includes(filter) && !failed.has(file));
 
 for (const [file, reason] of unexpected) console.log(`FAIL ${file}\n     ${reason.slice(0, 200)}`);
 for (const file of fixed) console.log(`NOW PASSES, remove from the expected failures: ${file}`);
 console.log(`test262: ${passed} passed, ${unexpected.length} unexpected failures, ` +
-  `${failures.length - unexpected.length} expected failures, ${pending} pending (methods not implemented)`);
+  `${failures.length - unexpected.length - calendars} expected failures, ${calendars} need other calendars`);
 if (unexpected.length || fixed.length || passed === 0) process.exitCode = 1;

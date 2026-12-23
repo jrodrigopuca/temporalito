@@ -11,20 +11,15 @@ import {
   canonicalizeCalendar, getDifferenceSettings, getOptionsObject, getOverflow, isObject, toIntegerWithTruncation,
 } from './abstract-ops.js';
 import { bagCalendar, calendarArgument, checkPartial, formatCalendar, getShowCalendar, type ShowCalendar } from './calendar.js';
-import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
+import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
   DATE_FIELDS, YEAR_MONTH_FIELDS, YEAR_MONTH_GETTERS, dateFromFields, defineGetters, mergeDate, nameClass, readFields,
-  readSomeFields, yearMonthFromFields, type YearMonthFields, type YearMonthGetters,
+  readSomeFields, yearMonthFromFields, type YearMonthGetters,
 } from './fields.js';
-import {
-  createPlainDate, type AssignmentOptions, type CalendarLike, type DifferenceOptions, type PlainDate,
-  type PlainDateToStringOptions,
-} from './plain-date.js';
+import { createPlainDate, type PlainDate } from './plain-date.js';
+import { NOON, formatPlain } from './locale.js';
+import type { Temporal as Api } from '../types.js';
 
-export interface PlainYearMonthLike extends YearMonthFields {
-  calendar?: CalendarLike;
-}
-export type YearMonthArgument = PlainYearMonth | PlainYearMonthLike | string;
 
 interface Slots {
   /** Its day is 1, unless the constructor was given another */
@@ -130,12 +125,12 @@ export class PlainYearMonth {
     this.#slots = { date, calendar: id };
   }
 
-  static from(item: YearMonthArgument, options: AssignmentOptions | undefined = undefined): PlainYearMonth {
+  static from(item: Api.PlainYearMonthLike, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
     const { date, calendar } = toYearMonth(item, options);
     return createPlainYearMonth(date, calendar);
   }
 
-  static compare(one: YearMonthArgument, two: YearMonthArgument): -1 | 0 | 1 {
+  static compare(one: Api.PlainYearMonthLike, two: Api.PlainYearMonthLike): -1 | 0 | 1 {
     const a = toYearMonth(one);
     const b = toYearMonth(two);
     return compareISODate(a.date, b.date);
@@ -145,49 +140,57 @@ export class PlainYearMonth {
     return this.#slots.calendar;
   }
 
-  with(yearMonthLike: YearMonthFields, options: AssignmentOptions | undefined = undefined): PlainYearMonth {
+  with(yearMonthLike: Api.PartialTemporalLike<Api.YearMonthLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
     const { date, calendar } = this.#slots;
     checkPartial(yearMonthLike);
     const fields = mergeDate(date, readSomeFields(yearMonthLike, YEAR_MONTH_FIELDS));
     return createPlainYearMonth(yearMonthFromFields(fields, getOverflow(options)), calendar);
   }
 
-  add(duration: Duration | DurationLike | string, options: AssignmentOptions | undefined = undefined): PlainYearMonth {
+  add(duration: Api.DurationLike, options: Api.OverflowOptions | undefined = undefined): PlainYearMonth {
     return addDuration(this.#slots, duration, options, false);
   }
 
   subtract(
-    duration: Duration | DurationLike | string,
-    options: AssignmentOptions | undefined = undefined,
+    duration: Api.DurationLike,
+    options: Api.OverflowOptions | undefined = undefined,
   ): PlainYearMonth {
     return addDuration(this.#slots, duration, options, true);
   }
 
-  until(other: YearMonthArgument, options: DifferenceOptions<'year' | 'month'> | undefined = undefined): Duration {
+  until(other: Api.PlainYearMonthLike, options: Api.RoundingOptionsWithLargestUnit<'year' | 'month'> | undefined = undefined): Duration {
     return difference(this.#slots, other, options, false);
   }
 
-  since(other: YearMonthArgument, options: DifferenceOptions<'year' | 'month'> | undefined = undefined): Duration {
+  since(other: Api.PlainYearMonthLike, options: Api.RoundingOptionsWithLargestUnit<'year' | 'month'> | undefined = undefined): Duration {
     return difference(this.#slots, other, options, true);
   }
 
-  equals(other: YearMonthArgument): boolean {
+  equals(other: Api.PlainYearMonthLike): boolean {
     const { date, calendar } = this.#slots;
     const that = toYearMonth(other);
     return compareISODate(date, that.date) === 0 && calendar === that.calendar;
   }
 
   /** A day past the end of the month gives its last day */
-  toPlainDate(item: { day: number }): PlainDate {
+  toPlainDate(item: Api.PlainYearMonthToPlainDateOptions): PlainDate {
     const { date, calendar } = this.#slots;
     if (!isObject(item)) throw new TypeError('Expected an object with a day');
     const { day } = readFields<{ day?: number }>(item, { day: DATE_FIELDS.day });
     return createPlainDate(dateFromFields({ year: date.year, month: date.month, day }, 'constrain'), calendar);
   }
 
-  toString(options: PlainDateToStringOptions | undefined = undefined): string {
+  toString(options: Api.PlainDateToStringOptions | undefined = undefined): string {
     const slots = this.#slots;
     return format(slots, getShowCalendar(getOptionsObject(options)));
+  }
+
+  toLocaleString(
+    locales: Intl.LocalesArgument = undefined,
+    options: Intl.DateTimeFormatOptions | undefined = undefined,
+  ): string {
+    const { date } = this.#slots;
+    return formatPlain('yearMonth', { date, time: NOON }, locales, options);
   }
 
   toJSON(): string {

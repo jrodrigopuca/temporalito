@@ -2,9 +2,8 @@
 import { isZoneId, parseTimeZoneString } from '../core/parse.js';
 import { resolveZone } from '../core/timezone.js';
 import { foreignTimeZoneId, isObject } from './abstract-ops.js';
-import { zonedSlots, type ZonedDateTime } from './zoned-date-time.js';
+import { zonedSlots } from './zoned-date-time.js';
 
-export type TimeZoneLike = string | ZonedDateTime;
 
 /** ToTemporalTimeZoneIdentifier */
 export function toTimeZoneId(value: unknown): string {

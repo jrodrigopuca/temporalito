@@ -11,18 +11,14 @@ import {
   checkUnit, getDifferenceSettings, getOptionsObject, getRoundingIncrement, getRoundingMode, getUnitOption, isObject,
   optionsOrShorthand, readSecondsOptions, toPrecision, toPrimitiveString,
 } from './abstract-ops.js';
-import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
+import { createDuration, toDurationFields, type Duration } from './duration.js';
 import { nameClass } from './fields.js';
-import type { DifferenceOptions } from './plain-date.js';
-import type { RoundOptions, TimeToStringOptions } from './plain-time.js';
-import { toTimeZoneId, type TimeZoneLike } from './time-zone.js';
+import { toTimeZoneId } from './time-zone.js';
 import { createZonedDateTime, zonedSlots, type ZonedDateTime } from './zoned-date-time.js';
+import { formatExact } from './locale.js';
+import type { Temporal as Api } from '../types.js';
 
-type InstantArgument = Instant | ZonedDateTime | string;
 
-export interface InstantToStringOptions extends TimeToStringOptions {
-  timeZone?: TimeZoneLike;
-}
 
 // Assigned from inside the class, the only place that can see the private slot.
 let getSlot: (value: object) => bigint | undefined;
@@ -79,7 +75,7 @@ export class Instant {
     this.#epochNs = checkEpochNs(toBigInt(epochNanoseconds));
   }
 
-  static from(item: InstantArgument): Instant {
+  static from(item: Api.InstantLike): Instant {
     return new Instant(toInstant(item));
   }
 
@@ -91,7 +87,7 @@ export class Instant {
     return new Instant(epochNanoseconds);
   }
 
-  static compare(one: InstantArgument, two: InstantArgument): -1 | 0 | 1 {
+  static compare(one: Api.InstantLike, two: Api.InstantLike): -1 | 0 | 1 {
     const a = toInstant(one);
     const b = toInstant(two);
     return compare(a, b);
@@ -104,23 +100,23 @@ export class Instant {
     return this.#epochNs;
   }
 
-  add(duration: Duration | DurationLike | string): Instant {
+  add(duration: Api.DurationLike): Instant {
     return addDuration(this.#epochNs, duration, 1n);
   }
 
-  subtract(duration: Duration | DurationLike | string): Instant {
+  subtract(duration: Api.DurationLike): Instant {
     return addDuration(this.#epochNs, duration, -1n);
   }
 
-  until(other: InstantArgument, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
+  until(other: Api.InstantLike, options: Api.RoundingOptionsWithLargestUnit<TimeUnit> | undefined = undefined): Duration {
     return difference(this.#epochNs, other, options, false);
   }
 
-  since(other: InstantArgument, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
+  since(other: Api.InstantLike, options: Api.RoundingOptionsWithLargestUnit<TimeUnit> | undefined = undefined): Duration {
     return difference(this.#epochNs, other, options, true);
   }
 
-  round(roundTo: RoundOptions<TimeUnit> | TimeUnit | `${TimeUnit}s`): Instant {
+  round(roundTo: Api.RoundingOptions<TimeUnit> | TimeUnit | `${TimeUnit}s`): Instant {
     const epochNs = this.#epochNs;
     const options = optionsOrShorthand(roundTo, 'smallestUnit');
     const increment = getRoundingIncrement(options);
@@ -133,17 +129,17 @@ export class Instant {
     return new Instant(roundAsIfPositive(epochNs, step, mode));
   }
 
-  equals(other: InstantArgument): boolean {
+  equals(other: Api.InstantLike): boolean {
     return this.#epochNs === toInstant(other);
   }
 
-  toZonedDateTimeISO(timeZone: TimeZoneLike): ZonedDateTime {
+  toZonedDateTimeISO(timeZone: Api.TimeZoneLike): ZonedDateTime {
     const epochNs = this.#epochNs;
     return createZonedDateTime(epochNs, toTimeZoneId(timeZone), 'iso8601');
   }
 
   /** In UTC, unless a time zone is given */
-  toString(options: InstantToStringOptions | undefined = undefined): string {
+  toString(options: Api.InstantToStringOptions | undefined = undefined): string {
     const epochNs = this.#epochNs;
     const bag = getOptionsObject(options);
     const seconds = readSecondsOptions(bag);
@@ -151,6 +147,13 @@ export class Instant {
     const precision = toPrecision(seconds);
     const zone = timeZone === undefined ? undefined : toTimeZoneId(timeZone);
     return format(roundAsIfPositive(epochNs, precisionStep(precision), seconds.mode), zone, precision);
+  }
+
+  toLocaleString(
+    locales: Intl.LocalesArgument = undefined,
+    options: Intl.DateTimeFormatOptions | undefined = undefined,
+  ): string {
+    return formatExact(this.#epochNs, undefined, locales, options);
   }
 
   toJSON(): string {

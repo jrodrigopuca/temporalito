@@ -1,6 +1,6 @@
 import { ZERO_DATE, fromInternal, negate, roundTime, timeOf } from '../core/duration.js';
 import { parsePlainTime } from '../core/parse.js';
-import { compare, negateRoundingMode, type RoundingMode } from '../core/rounding.js';
+import { compare, negateRoundingMode } from '../core/rounding.js';
 import {
   formatTime, nsToTime, regulateTime, roundTimeOfDay, roundToPrecision, splitDays, timeToNs, type TimeFields,
   type TimeUnit,
@@ -11,26 +11,15 @@ import {
   getRoundingMode, getSecondsPrecision, getUnitOption, isObject, optionsOrShorthand, toIntegerWithTruncation,
 } from './abstract-ops.js';
 import { checkPartial } from './calendar.js';
-import { createDuration, toDurationFields, type Duration, type DurationLike } from './duration.js';
+import { createDuration, toDurationFields, type Duration } from './duration.js';
 import {
-  TIME_FIELDS, TIME_GETTERS, completeTime, defineGetters, nameClass, readSomeFields, type PartialTime,
+  TIME_FIELDS, TIME_GETTERS, completeTime, defineGetters, nameClass, readSomeFields,
 } from './fields.js';
-import type { AssignmentOptions, DifferenceOptions } from './plain-date.js';
-import { plainDateTimeSlots, type PlainDateTime } from './plain-date-time.js';
-import { zonedLocalSlots, type ZonedDateTime } from './zoned-date-time.js';
+import { plainDateTimeSlots } from './plain-date-time.js';
+import { zonedLocalSlots } from './zoned-date-time.js';
+import { formatPlain } from './locale.js';
+import type { Temporal as Api } from '../types.js';
 
-export type PlainTimeLike = PartialTime;
-export interface RoundOptions<U extends string> {
-  smallestUnit: U | `${U}s`;
-  roundingIncrement?: number;
-  roundingMode?: RoundingMode;
-}
-export interface TimeToStringOptions {
-  fractionalSecondDigits?: 'auto' | number;
-  smallestUnit?: Exclude<TimeUnit, 'hour'> | `${Exclude<TimeUnit, 'hour'>}s`;
-  roundingMode?: RoundingMode;
-}
-export type TimeArgument = PlainTime | PlainDateTime | ZonedDateTime | PlainTimeLike | string;
 
 // Assigned from inside the class, the only place that can see the private slot.
 let getSlot: (value: object) => TimeFields | undefined;
@@ -100,41 +89,41 @@ export class PlainTime {
     }, 'reject');
   }
 
-  static from(item: TimeArgument, options: AssignmentOptions | undefined = undefined): PlainTime {
+  static from(item: Api.PlainTimeLike, options: Api.OverflowOptions | undefined = undefined): PlainTime {
     return createPlainTime(toTime(item, options));
   }
 
-  static compare(one: TimeArgument, two: TimeArgument): -1 | 0 | 1 {
+  static compare(one: Api.PlainTimeLike, two: Api.PlainTimeLike): -1 | 0 | 1 {
     const a = toTime(one);
     const b = toTime(two);
     return compare(a, b);
   }
 
   /** Wraps around midnight; the duration's years, months, weeks and days are ignored. */
-  add(duration: Duration | DurationLike | string): PlainTime {
+  add(duration: Api.DurationLike): PlainTime {
     return createPlainTime(timeToNs(this.#time) + timeOf(toDurationFields(duration)));
   }
 
-  subtract(duration: Duration | DurationLike | string): PlainTime {
+  subtract(duration: Api.DurationLike): PlainTime {
     return createPlainTime(timeToNs(this.#time) - timeOf(toDurationFields(duration)));
   }
 
-  with(timeLike: PlainTimeLike, options: AssignmentOptions | undefined = undefined): PlainTime {
+  with(timeLike: Api.PartialTemporalLike<Api.TimeLikeObject>, options: Api.OverflowOptions | undefined = undefined): PlainTime {
     const time = this.#time;
     checkPartial(timeLike);
     const fields = completeTime(readSomeFields(timeLike, TIME_FIELDS), time);
     return createPlainTime(timeToNs(regulateTime(fields, getOverflow(options))));
   }
 
-  until(other: TimeArgument, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
+  until(other: Api.PlainTimeLike, options: Api.RoundingOptionsWithLargestUnit<TimeUnit> | undefined = undefined): Duration {
     return difference(this.#time, other, options, false);
   }
 
-  since(other: TimeArgument, options: DifferenceOptions<TimeUnit> | undefined = undefined): Duration {
+  since(other: Api.PlainTimeLike, options: Api.RoundingOptionsWithLargestUnit<TimeUnit> | undefined = undefined): Duration {
     return difference(this.#time, other, options, true);
   }
 
-  round(roundTo: RoundOptions<TimeUnit> | TimeUnit | `${TimeUnit}s`): PlainTime {
+  round(roundTo: Api.RoundingOptions<TimeUnit> | TimeUnit | `${TimeUnit}s`): PlainTime {
     const time = this.#time;
     const options = optionsOrShorthand(roundTo, 'smallestUnit');
     const increment = getRoundingIncrement(options);
@@ -145,14 +134,22 @@ export class PlainTime {
     return createPlainTime(roundTimeOfDay(timeToNs(time), increment, unit as TimeUnit, mode));
   }
 
-  equals(other: TimeArgument): boolean {
+  equals(other: Api.PlainTimeLike): boolean {
     return timeToNs(this.#time) === toTime(other);
   }
 
-  toString(options: TimeToStringOptions | undefined = undefined): string {
+  toString(options: Api.PlainTimeToStringOptions | undefined = undefined): string {
     const time = timeToNs(this.#time);
     const { precision, mode } = getSecondsPrecision(getOptionsObject(options));
     return formatTime(splitDays(roundToPrecision(time, precision, mode)).time, precision);
+  }
+
+  toLocaleString(
+    locales: Intl.LocalesArgument = undefined,
+    options: Intl.DateTimeFormatOptions | undefined = undefined,
+  ): string {
+    const time = timeToNs(this.#time);
+    return formatPlain('time', { date: { year: 1970, month: 1, day: 1 }, time }, locales, options);
   }
 
   toJSON(): string {
