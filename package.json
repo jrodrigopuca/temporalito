@@ -46,11 +46,13 @@
     "test:types": "tsc -p test/types",
     "test:bundlers": "node --test test/bundlers.mjs",
     "test262": "node scripts/test262.mjs",
+    "test262:browser": "node scripts/test262-browser.mjs",
     "bench": "node scripts/bench-timezones.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "webpack": "^5.114.2"

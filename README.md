@@ -60,6 +60,7 @@ npm test               # unit tests and parity with native Temporal
 npm run test:types     # the types, as a consumer sees them
 npm run test:bundlers  # the condition in Vite, webpack and esbuild
 npm run test262        # official conformance suite, downloaded on first run
+npx playwright-core install webkit && npm run test262:browser -- webkit  # the same suite in a browser
 npm run bench          # speed of the time zone calculations
 ```
 

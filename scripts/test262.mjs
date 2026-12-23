@@ -1,89 +1,34 @@
 /**
- * Runs the official test262 tests of Temporal against our implementation.
+ * Runs the official tests of Temporal against our implementation, in Node.
  * Usage: npm run test262 [-- filter]
- * Tests that fail for a known reason are listed in test262-expected-failures.txt. The run fails on
- * any unlisted failure and on any listed test that now passes.
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import vm from 'node:vm';
-import { build } from 'esbuild';
+import { installScript, loadTests, readHarness, report } from './test262-suite.mjs';
 
-const REVISION = '3bdf15a6e251c469fea90cc613486b84272785a7';
-const ROOT = 'test/built-ins/Temporal';
-const INTL = 'test/intl402/Temporal';
-
-const expected = new Set(readFileSync(new URL('test262-expected-failures.txt', import.meta.url), 'utf8')
-  .split('\n').filter((line) => line && !line.startsWith('#')));
-
-const cache = '.cache/test262';
-const git = (...args) => execFileSync('git', ['-C', cache, ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
-if (!existsSync(cache)) {
-  execFileSync('git', ['init', '-q', cache]);
-  git('remote', 'add', 'origin', 'https://github.com/tc39/test262.git');
-}
-git('sparse-checkout', 'set', 'harness', ROOT, INTL);
-try {
-  git('rev-parse', '-q', '--verify', 'refs/pinned/' + REVISION);
-} catch {
-  git('fetch', '-q', '--depth=1', '--filter=blob:none', 'origin', `${REVISION}:refs/pinned/${REVISION}`);
-}
-git('checkout', '-q', '--force', REVISION);
-
-const { outputFiles } = await build({ entryPoints: ['dist/implementation.js'], bundle: true, write: false,
-  format: 'iife', globalName: '__temporalito' });
-const install = new vm.Script(`${outputFiles[0].text}
-Object.defineProperty(globalThis, 'Temporal',
-  { value: __temporalito.Temporal, writable: true, enumerable: false, configurable: true });`);
+const filter = process.argv[2] ?? '';
+const install = new vm.Script(await installScript());
 
 const harness = new Map();
 const include = (name) => {
-  if (!harness.has(name)) {
-    harness.set(name, new vm.Script(readFileSync(join(cache, 'harness', name), 'utf8'), { filename: name }));
-  }
+  if (!harness.has(name)) harness.set(name, new vm.Script(readHarness(name), { filename: name }));
   return harness.get(name);
 };
 
-const filter = process.argv[2] ?? '';
-const files = [ROOT, INTL].flatMap((dir) => readdirSync(join(cache, dir), { recursive: true }).map((f) => `${dir.slice(5)}/${f}`))
-  .filter((f) => f.endsWith('.js') && f.includes(filter)).sort();
 let passed = 0;
 const failures = [];
-
-for (const file of files) {
-  const source = readFileSync(join(cache, 'test', file), 'utf8');
-  const meta = /\/\*---([\s\S]*?)---\*\//.exec(source)[1];
-  const list = (key) => (new RegExp(`^${key}:\\s*\\[([^\\]]*)\\]`, 'm').exec(meta)?.[1] ?? '')
-    .split(',').map((s) => s.trim()).filter(Boolean);
+for (const { file, source, includes, modes, needsDurationFormat } of loadTests(filter)) {
   // Node 22 lacks it
-  if (list('features').includes('Intl.DurationFormat') && !Intl.DurationFormat) continue;
-  const flags = list('flags');
-  // Fail loudly on metadata this small runner does not implement.
-  if (/^negative:/m.test(meta) || /^includes:\s*$/m.test(meta) || flags.some((f) => !['onlyStrict', 'noStrict'].includes(f))) {
-    failures.push([file, 'unsupported test metadata']);
-    continue;
-  }
-  const modes = flags.includes('onlyStrict') ? [true] : flags.includes('noStrict') ? [false] : [false, true];
+  if (needsDurationFormat && !Intl.DurationFormat) continue;
   try {
-    for (const strict of modes) {
+    for (const mode of modes) {
       const context = vm.createContext({});
       install.runInContext(context);
-      for (const name of ['assert.js', 'sta.js', ...list('includes')]) include(name).runInContext(context);
-      vm.runInContext((strict ? '"use strict";\n' : '') + source, context, { filename: relative('.', join(cache, 'test', file)) });
+      for (const name of includes) include(name).runInContext(context);
+      vm.runInContext((mode === 'strict' ? '"use strict";\n' : '') + source, context, { filename: file });
     }
     passed++;
   } catch (error) {
     failures.push([file, `${error?.name}: ${error?.message}`]);
   }
 }
-
-const unexpected = failures.filter((failure) => !expected.has(failure[0]));
-const failed = new Set(failures.map(([file]) => file));
-const fixed = [...expected].filter((file) => file.includes(filter) && !failed.has(file));
-
-for (const [file, reason] of unexpected) console.log(`FAIL ${file}\n     ${reason.slice(0, 200)}`);
-for (const file of fixed) console.log(`NOW PASSES, remove from the expected failures: ${file}`);
-console.log(`test262: ${passed} passed, ${unexpected.length} unexpected failures, ` +
-  `${failures.length - unexpected.length} expected failures`);
-if (unexpected.length || fixed.length || passed === 0) process.exitCode = 1;
+report(passed, failures, filter);
