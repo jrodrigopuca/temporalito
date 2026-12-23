@@ -1,11 +1,12 @@
-/** The calendars with months of their own: Coptic, Ethiopian, Indian, Persian, Hebrew and Islamic */
+/** The calendars with months of their own */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Temporal } from 'temporalito/implementation';
 import { Native, randomizer, skip } from './parity.mjs';
 
 const { Duration, PlainDate, PlainMonthDay, PlainYearMonth } = Temporal;
-const CALENDARS = ['coptic', 'ethioaa', 'ethiopic', 'indian', 'persian', 'hebrew', 'islamic-civil', 'islamic-tbla'];
+const CALENDARS = ['coptic', 'ethioaa', 'ethiopic', 'indian', 'persian', 'hebrew', 'islamic-civil', 'islamic-tbla',
+  'islamic-umalqura', 'chinese', 'dangi'];
 const read = (iso, calendar) => {
   const { year, monthCode, day, era, eraYear } = PlainDate.from(iso).withCalendar(calendar);
   return `${year} ${monthCode} ${day} ${era} ${eraYear}`;
@@ -65,6 +66,54 @@ test('hebrew years only have six lengths, and never start on a Sunday, a Wednesd
   }
 });
 
+test('chinese new years and leap months, as published by the Hong Kong Observatory', () => {
+  const newYear = (year) => PlainDate.from({ year, month: 1, day: 1, calendar: 'chinese' }).withCalendar('iso8601').toString();
+  assert.deepEqual([1901, 1950, 2000, 2024, 2025, 2033, 2100].map(newYear),
+    ['1901-02-19', '1950-02-17', '2000-02-05', '2024-02-10', '2025-01-29', '2033-01-31', '2100-02-09']);
+  assert.equal(read('2023-03-22', 'chinese'), '2023 M02L 1 undefined undefined');
+  assert.equal(read('2025-07-25', 'chinese'), '2025 M06L 1 undefined undefined');
+  assert.equal(read('2033-12-22', 'chinese'), '2033 M11L 1 undefined undefined');
+  // Korea is an hour ahead of China, so some of its months start a day later: here, the leap one of 2017
+  assert.equal(PlainDate.from({ year: 2017, monthCode: 'M05L', day: 1, calendar: 'dangi' }).toString(), '2017-06-24[u-ca=dangi]');
+});
+
+test('a year without a chinese leap month has the one that it repeats', () => {
+  const leap = PlainDate.from({ year: 2023, monthCode: 'M02L', day: 1, calendar: 'chinese' });
+  assert.equal(leap.month, 3);
+  assert.equal(leap.add({ years: 1 }).monthCode, 'M02');
+  assert.throws(() => leap.add({ years: 1 }, { overflow: 'reject' }), RangeError);
+  // There is no year with a leap first month
+  assert.equal(PlainMonthDay.from({ monthCode: 'M01L', day: 1, calendar: 'chinese' }).monthCode, 'M01');
+  assert.throws(() => PlainMonthDay.from({ monthCode: 'M01L', day: 1, calendar: 'chinese' }, { overflow: 'reject' }), RangeError);
+  assert.equal(PlainMonthDay.from({ monthCode: 'M03L', day: 31, calendar: 'chinese' }).toString(), '1955-05-21[u-ca=chinese]');
+});
+
+test('umm al-qura follows its table, and the civil calendar out of it', () => {
+  assert.equal(read('2024-07-07', 'islamic-umalqura'), '1446 M01 1 ah 1446');
+  assert.equal(read('2024-07-08', 'islamic-civil'), '1446 M01 1 ah 1446');
+  for (const year of [-5, 1299, 1601]) {
+    const [a, b] = ['islamic-umalqura', 'islamic-civil'].map((calendar) =>
+      PlainDate.from({ year, month: 12, day: 1, calendar }).withCalendar('iso8601').toString());
+    assert.equal(a, b);
+  }
+});
+
+test('years join well at both ends of the tables', () => {
+  for (const [calendar, first, last] of [['chinese', 1900, 2102], ['dangi', 1900, 2102], ['islamic-umalqura', 1300, 1600]]) {
+    for (const start of [first - 3, last - 2]) {
+      let date = PlainDate.from({ year: start, month: 1, day: 1, calendar });
+      const end = date.add({ years: 6 });
+      while (PlainDate.compare(date, end) < 0) {
+        const { month, daysInMonth, monthsInYear, year } = date;
+        const next = date.add({ days: daysInMonth });
+        assert.deepEqual([next.year, next.month, next.day], month === monthsInYear ? [year + 1, 1, 1] : [year, month + 1, 1]);
+        assert.ok(date.add({ months: 1 }).equals(next));
+        date = next;
+      }
+    }
+  }
+});
+
 test('codes of months that do not exist', () => {
   assert.throws(() => PlainDate.from({ year: 5784, monthCode: 'M04L', day: 1, calendar: 'hebrew' }), RangeError);
   assert.throws(() => PlainDate.from({ year: 5784, monthCode: 'M13', day: 1, calendar: 'hebrew' }), RangeError);
@@ -120,14 +169,14 @@ test('the same as native', { skip }, () => {
   const anyDay = (range) => Native.PlainDate.from('1970-01-01').add({ days: random(-range, range) }).toString();
   let succeeded = 0;
   for (let i = 0; i < 8000; i++) {
-    const calendar = pick([...CALENDARS, 'hebrew', 'roc']);
+    const calendar = pick([...CALENDARS, 'hebrew', 'chinese', 'roc']);
     const [far, one, two] = [90_000_000, 40_000, 40_000].map((range) => `${anyDay(range)}[u-ca=${calendar}]`);
     const overflow = pick(['constrain', 'reject']);
     const sign = pick([1, -1]);
     const duration = { years: sign * random(0, 20), months: sign * random(0, 40), days: sign * random(0, 40) };
     const largestUnit = pick(['year', 'month', 'week']);
     const changes = { year: random(1400, 1450), month: random(1, 14), day: random(1, 31) };
-    const code = { monthCode: pick(['M01', 'M05L', 'M06', 'M12', 'M13']), day: random(1, 31), calendar };
+    const code = { monthCode: pick(['M01', 'M05L', 'M03L', 'M06', 'M12', 'M13']), day: random(1, 31), calendar };
     const runs = [
       (T) => FIELDS.map((name) => T.PlainDate.from(far)[name]),
       (T) => T.PlainDate.from(one).add(duration, { overflow }),

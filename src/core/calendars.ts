@@ -1,7 +1,8 @@
 /** The calendars and their eras. Dates are always stored as ISO 8601: a calendar only says how to read them. */
 import { compareISODate, type ISODate } from './iso.js';
 import {
-  copticYears, hebrewYears, indianYears, islamicYears, isoYears, persianYears, type YearSystem,
+  copticYears, hebrewYears, indianYears, islamicYears, isoYears, lunisolarYears, persianYears, ummAlQuraYears,
+  type YearSystem,
 } from './year-systems.js';
 
 interface Era {
@@ -30,15 +31,17 @@ const GREGORIAN_ERAS: readonly Era[] = [
 
 const ISLAMIC_CIVIL_EPOCH = startOf(622, 7, 19);
 const ISLAMIC_TABULAR_EPOCH = startOf(622, 7, 18);
-const islamic = (epoch: ISODate): Calendar => ({
-  years: islamicYears(epoch),
+const islamic = (epoch: ISODate, years = islamicYears(epoch)): Calendar => ({
+  years,
   eras: [{ name: 'ah', start: epoch, origin: 0 }, { name: 'bh', origin: 'backwards' }],
 });
 
 const CALENDARS: ReadonlyMap<string, Calendar> = new Map<string, Calendar>([
   ['iso8601', { years: isoYears(0), hasWeekNumbers: true }],
   ['buddhist', { years: isoYears(543), eras: [{ name: 'be', origin: 0 }] }],
+  ['chinese', { years: lunisolarYears('chinese') }],
   ['coptic', { years: copticYears(0), eras: [{ name: 'am', origin: 0 }] }],
+  ['dangi', { years: lunisolarYears('dangi') }],
   ['ethioaa', { years: copticYears(5776), eras: [{ name: 'aa', origin: 0 }] }],
   ['ethiopic', {
     years: copticYears(276),
@@ -49,6 +52,7 @@ const CALENDARS: ReadonlyMap<string, Calendar> = new Map<string, Calendar>([
   ['indian', { years: indianYears, eras: [{ name: 'shaka', origin: 0 }] }],
   ['islamic-civil', islamic(ISLAMIC_CIVIL_EPOCH)],
   ['islamic-tbla', islamic(ISLAMIC_TABULAR_EPOCH)],
+  ['islamic-umalqura', islamic(ISLAMIC_CIVIL_EPOCH, ummAlQuraYears(islamicYears(ISLAMIC_CIVIL_EPOCH)))],
   ['japanese', {
     years: isoYears(0),
     eras: [

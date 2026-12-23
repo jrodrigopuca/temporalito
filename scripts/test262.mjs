@@ -78,15 +78,12 @@ for (const file of files) {
   }
 }
 
-// Most of intl402 exercises other calendars: too many tests to list one by one
-const isCalendar = ([file, reason]) => file.startsWith('intl402') && /Unsupported calendar/.test(reason);
-const calendars = failures.filter(isCalendar).length;
-const unexpected = failures.filter((failure) => !expected.has(failure[0]) && !isCalendar(failure));
+const unexpected = failures.filter((failure) => !expected.has(failure[0]));
 const failed = new Set(failures.map(([file]) => file));
 const fixed = [...expected].filter((file) => file.includes(filter) && !failed.has(file));
 
 for (const [file, reason] of unexpected) console.log(`FAIL ${file}\n     ${reason.slice(0, 200)}`);
 for (const file of fixed) console.log(`NOW PASSES, remove from the expected failures: ${file}`);
 console.log(`test262: ${passed} passed, ${unexpected.length} unexpected failures, ` +
-  `${failures.length - unexpected.length - calendars} expected failures, ${calendars} need other calendars`);
+  `${failures.length - unexpected.length} expected failures`);
 if (unexpected.length || fixed.length || passed === 0) process.exitCode = 1;

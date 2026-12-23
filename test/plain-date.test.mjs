@@ -38,7 +38,7 @@ test('accepts dates from another copy of the implementation', async () => {
 
 test('a foreign date with an unsupported calendar throws instead of being misread as ISO', () => {
   class Foreign {
-    get calendarId() { return 'chinese'; }
+    get calendarId() { return 'islamic-rgsa'; }
     get year() { return 2024; }
     get month() { return 1; }
     get monthCode() { return 'M01'; }

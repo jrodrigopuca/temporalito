@@ -130,7 +130,7 @@ export function monthDayFromFields(fields: DateFields, calendar: string, overflo
   const date = toISODate(given, calendar, overflow);
   if (!isYearWithinLimits(given.year, calendar)) throw new RangeError('Date is out of range');
   const code = parseMonthCode(monthCodeOf(date, calendar), calendar);
-  return referenceDate(code, fromISODate(date, calendar).day, calendar, 'constrain');
+  return referenceDate(code, fromISODate(date, calendar).day, calendar, overflow);
 }
 
 const isGiven = (...values: unknown[]): boolean => values.some((value) => value !== undefined);

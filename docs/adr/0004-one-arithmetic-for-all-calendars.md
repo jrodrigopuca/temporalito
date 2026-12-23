@@ -10,4 +10,7 @@
   a date without searching, and its data changes between engines. Also rejected: a separate, faster arithmetic for
   ISO, which would be a second one to keep correct.
 - Tradeoff accepted: all calendars travel in the bundle, also for those who only use ISO.
-- Revisit if: the calendars that need tables (`chinese`, `dangi`, `islamic-umalqura`) add more than 3 kB gzip.
+- Tables: `chinese`, `dangi` and `islamic-umalqura` are astronomical, so they need one (`src/core/lunar-data.ts`). It takes
+  1.1 kB gzip, comes from native Temporal, and agrees with the Hong Kong Observatory for every day from
+  1901 to 2100.
+- Revisit if: users who only need ISO ask for a smaller bundle, or an official table changes.

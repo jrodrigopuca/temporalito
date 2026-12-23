@@ -15,20 +15,28 @@ interface MonthCode {
   readonly isLeap: boolean;
 }
 
-const hasLeapMonth = (years: YearSystem, year: number): boolean => years.leapMonthCode !== undefined && years.isLeapYear(year);
+/** The number of the month that the year repeats, or 0 */
+const leapNumber = (years: YearSystem, year: number): number => years.leapMonth?.inYear(year) ?? 0;
 
 function codeOf(years: YearSystem, { year, month }: CalendarDay): MonthCode {
-  if (!hasLeapMonth(years, year) || month <= years.leapMonthCode!) return { number: month, isLeap: false };
-  return { number: month - 1, isLeap: month === years.leapMonthCode! + 1 };
+  const leap = leapNumber(years, year);
+  if (leap === 0 || month <= leap) return { number: month, isLeap: false };
+  return { number: month - 1, isLeap: month === leap + 1 };
 }
 
-const isInYear = (years: YearSystem, year: number, { isLeap }: MonthCode): boolean => !isLeap || hasLeapMonth(years, year);
+const isInYear = (years: YearSystem, year: number, { number, isLeap }: MonthCode): boolean =>
+  !isLeap || leapNumber(years, year) === number;
 
-/** ConstrainMonthCode and MonthCodeToOrdinal. In a common year, a leap month becomes the next one. */
+/** ConstrainMonthCode and MonthCodeToOrdinal */
 function positionOf(years: YearSystem, year: number, code: MonthCode, overflow: Overflow): number {
-  if (overflow === 'reject' && !isInYear(years, year, code)) throw new RangeError('That year has no such leap month');
-  const isAfterLeap = hasLeapMonth(years, year) && code.number > years.leapMonthCode!;
-  return code.number + (code.isLeap || isAfterLeap ? 1 : 0);
+  const leap = leapNumber(years, year);
+  let { number } = code;
+  if (code.isLeap) {
+    if (leap === number) return number + 1;
+    if (overflow === 'reject') throw new RangeError('That year has no such leap month');
+    if (years.leapMonth!.replacement === 'next') number++;
+  }
+  return leap !== 0 && number > leap ? number + 1 : number;
 }
 
 export function monthCode(date: ISODate, calendar: string): string {
@@ -39,9 +47,9 @@ export function monthCode(date: ISODate, calendar: string): string {
 
 /** Expects a well formed code */
 export function parseMonthCode(text: string, calendar: string): MonthCode {
-  const { lastMonthCode, leapMonthCode } = systemOf(calendar);
+  const { lastMonthCode, leapMonth } = systemOf(calendar);
   const code = { number: Number(text.slice(1, 3)), isLeap: text.length > 3 };
-  if (code.isLeap ? code.number !== leapMonthCode : code.number > lastMonthCode) {
+  if (code.isLeap ? !leapMonth?.isPossible(code.number) : code.number > lastMonthCode) {
     throw new RangeError(`Invalid monthCode for ${calendar}: ${text}`);
   }
   return code;
@@ -96,22 +104,34 @@ export function toISODate({ year, month, code, day }: GivenDay, calendar: string
 export const REFERENCE_YEAR = 1972;
 const LAST_REFERENCE: ISODate = { year: REFERENCE_YEAR, month: 12, day: 31 };
 
-/** The date that stands for a day without a year: the last one with that month and day until the end of 1972 */
+/**
+ * NonISOMonthDayToISOReferenceDate: the date that stands for a day without a year. It is the last one with that month
+ * and day from 1900 to 1972 or, for a few leap months, the first one until 2035.
+ */
 export function referenceDate(code: MonthCode, day: number, calendar: string, overflow: Overflow): ISODate {
   const years = systemOf(calendar);
   const lastYear = years.fromISO(LAST_REFERENCE).year;
-  let longest = 0;
-  for (let year = lastYear; year > lastYear - 73; year--) {
-    if (!isInYear(years, year, code)) continue;
+  const isMovable = years.leapMonth?.replacement === 'same';
+  let longest = isMovable ? 30 : 0;
+  const inYear = (year: number): ISODate | undefined => {
+    if (!isInYear(years, year, code)) return undefined;
     const month = positionOf(years, year, code, 'reject');
     const length = years.daysInMonth(year, month);
     longest = Math.max(longest, length);
-    if (day > length) continue;
-    const date = years.toISO({ year, month, day });
-    if (compareISODate(date, LAST_REFERENCE) <= 0) return date;
+    return day > length ? undefined : years.toISO({ year, month, day });
+  };
+  for (let year = lastYear; year > lastYear - 73; year--) {
+    const date = inYear(year);
+    if (date && compareISODate(date, LAST_REFERENCE) <= 0) return date;
+  }
+  for (let year = lastYear; isMovable && year <= 2035; year++) {
+    const date = inYear(year);
+    if (date) return date;
   }
   if (overflow === 'reject') throw new RangeError('That month never has so many days');
-  return referenceDate(code, longest, calendar, 'reject');
+  if (day > longest) return referenceDate(code, longest, calendar, overflow);
+  // Some leap months never have 30 days, and some never happen: the ones that they repeat stand for them.
+  return referenceDate({ number: code.number, isLeap: false }, day, calendar, 'reject');
 }
 
 /** Adds years, which keep the month code, and then months. The day is left as is and may not exist in that month. */

@@ -64,9 +64,8 @@ test('string grammar', { skip }, () => {
   assert.equal(new Ours.PlainDate(2024, 1, 1).withCalendar(ENGINE_BUG).calendarId, 'iso8601');
 });
 
-test('native dates are accepted, and non-ISO ones are never misread', { skip }, () => {
+test('native dates are accepted, also in other calendars', { skip }, () => {
   const native = Native.PlainDate.from('2024-02-29');
   assert.equal(Ours.PlainDate.from(native).toString(), '2024-02-29');
   assert.equal(Ours.PlainDate.from(native.withCalendar('hebrew')).toString(), '2024-02-29[u-ca=hebrew]');
-  assert.throws(() => Ours.PlainDate.from(native.withCalendar('chinese')), RangeError);
 });

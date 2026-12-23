@@ -3,12 +3,23 @@
  * arithmetic, in calendar-math.ts, is the same for all.
  */
 import { daysInMonth, fromEpochDays, isLeapYear, toEpochDays, type ISODate } from './iso.js';
+import { CHINESE, DANGI, UMALQURA } from './lunar-data.js';
 
 /** A date in the terms of its calendar. The month is its position in the year. */
 export interface CalendarDay {
   readonly year: number;
   readonly month: number;
   readonly day: number;
+}
+
+/** A month that some years have twice. The leap one is the second. */
+export interface LeapMonth {
+  /** The number that a year repeats, or 0 */
+  readonly inYear: (year: number) => number;
+  /** Whether a number can be repeated in any year */
+  readonly isPossible: (number: number) => boolean;
+  /** What takes its place in the years without it: the month with its number, or the next one */
+  readonly replacement: 'same' | 'next';
 }
 
 export interface YearSystem {
@@ -23,8 +34,7 @@ export interface YearSystem {
   readonly yearOfMonth: (index: number) => number;
   /** The highest number in the month codes */
   readonly lastMonthCode: number;
-  /** For calendars with leap months: the month whose number they repeat. In leap years it comes right after it. */
-  readonly leapMonthCode?: number;
+  readonly leapMonth?: LeapMonth;
 }
 
 /** The months of ISO 8601, with other numbers for the years */
@@ -186,5 +196,133 @@ export const hebrewYears: YearSystem = {
   }),
   monthsBefore: hebrewMonthsBefore,
   yearOfMonth: (index) => findYear(index, hebrewMonthsBefore, (index * 19) / 235),
-  leapMonthCode: 5,
+  leapMonth: { inYear: (year) => (isHebrewLeap(year) ? 5 : 0), isPossible: (number) => number === 5, replacement: 'next' },
 };
+
+interface TableYear {
+  /** Days from 1970 to its first day */
+  readonly start: number;
+  /** Months from the start of the table */
+  readonly monthsBefore: number;
+  /** Days before each month, and the length of the year at the end */
+  readonly months: readonly number[];
+  /** Position of the leap month, or 0 */
+  readonly leapMonth: number;
+}
+
+const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Reads a table of lunar-data.ts the first time that it is needed. */
+function lazyTable(text: string, digits: number, firstYear: number, start: number): (year: number) => TableYear | undefined {
+  const count = text.length / digits;
+  let table: TableYear[] | undefined;
+  const decode = () => {
+    const result: TableYear[] = [];
+    let next = start;
+    let monthsBefore = 0;
+    for (let i = 0; i < text.length; i += digits) {
+      let bits = 0;
+      for (let j = 0; j < digits; j++) bits = bits * 64 + DIGITS.indexOf(text[i + j]!);
+      const leapMonth = bits >> 13;
+      const months = [0];
+      for (let m = 0; m < (leapMonth ? 13 : 12); m++) months.push(months[m]! + 29 + ((bits >> m) & 1));
+      result.push({ start: next, monthsBefore, months, leapMonth });
+      monthsBefore += months.length - 1;
+      next += months[months.length - 1]!;
+    }
+    return result;
+  };
+  return (year) => (year < firstYear || year >= firstYear + count ? undefined : (table ??= decode())[year - firstYear]);
+}
+
+/** The calendar of Saudi Arabia: a table for 1300 to 1600, and the civil Islamic calendar in the other years */
+export function ummAlQuraYears(civil: YearSystem): YearSystem {
+  const table = lazyTable(UMALQURA, 2, 1300, daysOf(1882, 11, 12));
+  const daysIn = (year: number, month: number) => {
+    const months = table(year)?.months;
+    return months ? months[month]! - months[month - 1]! : civil.daysInMonth(year, month);
+  };
+  return fromRules({
+    yearStart: (year) => table(year)?.start ?? toEpochDays(civil.toISO({ year, month: 1, day: 1 })),
+    averageDays: 354 + 11 / 30,
+    daysInMonth: daysIn,
+    isLeapYear: (year) => {
+      const months = table(year)?.months;
+      return months ? months[12] === 355 : civil.isLeapYear(year);
+    },
+  });
+}
+
+/** From one new moon to the next: whole milliseconds, as in V8, to get the same dates */
+const MONTH_DAYS = 2551442876 / 86400000;
+/** The sun goes through twelve terms in a year. Each month is named after the one that begins in it. */
+const TERM_DAYS = 365.2425 / 12;
+// In days from 1970, in UTC
+const NEW_MOON = daysOf(2000, 1, 6) + (18 * 60 + 14) / 1440;
+const WINTER_SOLSTICE = daysOf(1999, 12, 22) + (7 * 60 + 44) / 1440;
+/** Local time of Beijing before time zones, in days */
+const BEIJING = 27940 / 86400;
+
+/**
+ * Chinese and Korean years: lunar months, where one without a solar term is a leap month. They are astronomical, so
+ * there is a table for 1900 to 2102. The other years take the average motion of the sun and the moon. As the
+ * standard asks for tables until 2100 and 2050 at least, and leaves the rest open, both do what V8 does.
+ */
+export function lunisolarYears(calendar: 'chinese' | 'dangi'): YearSystem {
+  const table = calendar === 'chinese'
+    ? lazyTable(CHINESE, 3, 1900, daysOf(1900, 1, 31))
+    : lazyTable(DANGI, 3, 1900, daysOf(1900, 1, 31));
+  const standardTime = (calendar === 'chinese' ? 8 : 9) / 24;
+  const localTime = (year: number) => (year < 1900 ? BEIJING : standardTime);
+  /** First day of a month, counted from January 2000 */
+  const monthStart = (index: number, year: number) => Math.floor(NEW_MOON + localTime(year) + index * MONTH_DAYS);
+  const termStart = (index: number, year: number) => Math.floor(WINTER_SOLSTICE + localTime(year) + index * TERM_DAYS);
+
+  /** A year starts with the month that has the second term after the solstice. */
+  const averageMonthsBefore = (year: number): number => {
+    const term = termStart(12 * (year - 2000) + 2, year);
+    let index = Math.ceil((term - NEW_MOON) / MONTH_DAYS) + 1;
+    while (monthStart(index, year) > term) index--;
+    return index;
+  };
+  const monthsBefore = (year: number): number => {
+    const known = table(year);
+    return known ? averageMonthsBefore(1900) + known.monthsBefore : averageMonthsBefore(year);
+  };
+  const yearStart = (year: number): number => table(year)?.start ?? monthStart(monthsBefore(year), year);
+
+  /** Position of the leap month in the year, or 0 */
+  const leapPosition = (year: number): number => {
+    const known = table(year);
+    if (known) return known.leapMonth;
+    const first = monthsBefore(year);
+    if (monthsBefore(year + 1) - first === 12) return 0;
+    const solstice = 12 * (year - 2000);
+    for (let month = 2; month <= 13; month++) {
+      // Without a leap month so far, the month would have the term of its number
+      if (termStart(solstice + month + 1, year) >= monthStart(first + month, year)) return month;
+    }
+    throw new Error('temporalito: unreachable, a year of 13 months has one without a solar term');
+  };
+  const daysIn = (year: number, month: number): number => {
+    const months = table(year)?.months;
+    if (months) return months[month]! - months[month - 1]!;
+    const first = monthsBefore(year);
+    return monthStart(first + month, year) - monthStart(first + month - 1, year);
+  };
+  return {
+    ...fromRules({
+      yearStart,
+      averageDays: 365.2425,
+      daysInMonth: daysIn,
+      isLeapYear: (year) => leapPosition(year) !== 0,
+    }),
+    monthsBefore,
+    yearOfMonth: (index) => findYear(index, monthsBefore, 2000 + (index * MONTH_DAYS) / 365.2425),
+    leapMonth: {
+      inYear: (year) => Math.max(leapPosition(year) - 1, 0),
+      isPossible: (number) => number <= 12,
+      replacement: 'same',
+    },
+  };
+}
