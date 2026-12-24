@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Operations with time zones are about 7 times faster.
+
 ## 0.1.0
 
 First version.

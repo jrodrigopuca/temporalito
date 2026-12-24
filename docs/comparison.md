@@ -1,6 +1,6 @@
 # Comparison with other polyfills
 
-Measured in December 2026 with `temporalito` 0.1.0, `temporal-polyfill` 1.0.9 and `@js-temporal/polyfill` 0.5.1, the latest
+Measured in December 2026 with `temporalito` after 0.1.0 (see the changelog), `temporal-polyfill` 1.0.9 and `@js-temporal/polyfill` 0.5.1, the latest
 versions then. Repeat it with `npm run build && npm run compare`.
 
 ## Size
@@ -9,7 +9,7 @@ What an app downloads for `import { Temporal }`, bundled with esbuild.
 
 |  | Calendars | Minified and gzip |
 | --- | ---: | ---: |
-| temporalito | 16 | 24.2 kB |
+| temporalito | 16 | 24.4 kB |
 | temporal-polyfill | 2 | 19.3 kB |
 | temporal-polyfill/full | 16 | 23.3 kB |
 | @js-temporal/polyfill | 16 | 46.8 kB |
@@ -40,16 +40,15 @@ Less is better. On Apple M1, always with the implementation of each package, nev
 
 | Microseconds per operation (Node 26.11.1) | temporalito | temporal-polyfill/full | @js-temporal/polyfill | native |
 | --- | ---: | ---: | ---: | ---: |
-| Read a date | 0.44 | 0.85 | 1.6 | 0.2 |
-| Add months to a date | 0.66 | 0.87 | 5.5 | 0.71 |
-| Difference in years to days | 1.2 | 1.1 | 6.3 | 0.6 |
-| Compare two dates | 0.038 | 0.096 | 2.7 | 0.26 |
-| Read a date and time in a zone | 11 | 1.3 | 17 | 0.64 |
-| Add a day in a zone | 8.7 | 1.7 | 28 | 0.6 |
-| Change of zone, as text | 9.3 | 2.3 | 22 | 1.4 |
-| Round a duration from a date | 2.3 | 5 | 120 | 0.61 |
+| Read a date | 0.45 | 0.86 | 1.6 | 0.2 |
+| Add months to a date | 0.66 | 0.84 | 5.5 | 0.44 |
+| Difference in years to days | 1.2 | 1.1 | 6.4 | 0.84 |
+| Compare two dates | 0.038 | 0.11 | 2.7 | 0.26 |
+| Read a date and time in a zone | 1.3 | 1.3 | 17 | 0.5 |
+| Add a day in a zone | 1.2 | 1.7 | 28 | 0.59 |
+| Change of zone, as text | 1.4 | 2.3 | 22 | 1.4 |
+| Round a duration from a date | 2.4 | 5.1 | 120 | 0.62 |
 | Hebrew month of a date | 1.3 | 1.8 | 11 | 0.64 |
 | Chinese month of a date | 1.3 | 27 | fails | 0.63 |
 
-`temporalito` is slower with time zones: it asks `Intl` for each offset and keeps none
-([ADR-2](adr/0002-time-zones-from-intl-without-rule-cache.md)).
+Differences of 20% or less change from one run to another.

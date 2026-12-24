@@ -1,6 +1,6 @@
 # ADR-2: Time zone rules come from Intl on every call; only formatters are cached
 
-- Status: accepted
+- Status: superseded by [ADR-6](0006-offsets-are-kept-by-stretches.md)
 - Drivers: JavaScript exposes time zone rules only through `Intl.DateTimeFormat`. Creating a
   formatter costs about 35 us, but using one costs about 1 us. Measured with `npm run bench` on Node
   22, 24 and 26: 1.3 us for an offset and 4 us for local time to instant (native: 0.7 us for both).

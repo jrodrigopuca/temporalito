@@ -93,3 +93,16 @@ test('time zone strings', { skip }, () => {
     same((T) => T.Instant.from('2024-07-01T00:00Z').toString({ timeZone }), `zone ${timeZone}`);
   }
 });
+
+test('offsets do not depend on what was asked before', () => {
+  const NS = 1_000_000_000n;
+  const zone = 'America/New_York';
+  const instants = Array.from({ length: 200 }, (_, i) => BigInt(Date.UTC(1900, 0, 1) / 1000 + i * 31_556_952 + i * 86_400) * NS);
+  const first = instants.map((at) => offsetAt(zone, at));
+  // More than a zone keeps
+  for (let i = 0; i < 9000; i++) offsetAt(zone, BigInt(i) * 518_400n * NS);
+  assert.deepEqual(instants.map((at) => offsetAt(zone, at)), first);
+  // Right at a transition, on both sides
+  const at = BigInt(Date.UTC(2024, 2, 10, 7) / 1000) * NS;
+  assert.deepEqual([at - 1n, at].map((ns) => offsetAt(zone, ns) / NS), [-18_000n, -14_400n]);
+});
