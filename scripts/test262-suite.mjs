@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import vm from 'node:vm';
 import { build } from 'esbuild';
 
 const REVISION = '3bdf15a6e251c469fea90cc613486b84272785a7';
@@ -58,6 +59,34 @@ export async function installScript() {
   return `${outputFiles[0].text}
 Object.defineProperty(globalThis, 'Temporal',
   { value: __temporalito.Temporal, writable: true, enumerable: false, configurable: true });`;
+}
+
+/** Runs the tests in Node, each in a new global scope where the script has run first */
+export function runInNode(script, tests) {
+  const install = new vm.Script(script);
+  const harness = new Map();
+  const include = (name) => {
+    if (!harness.has(name)) harness.set(name, new vm.Script(readHarness(name), { filename: name }));
+    return harness.get(name);
+  };
+  let passed = 0;
+  const failures = [];
+  for (const { file, source, includes, modes, needsDurationFormat } of tests) {
+    // Node 22 lacks it
+    if (needsDurationFormat && !Intl.DurationFormat) continue;
+    try {
+      for (const mode of modes) {
+        const context = vm.createContext({});
+        install.runInContext(context);
+        for (const name of includes) include(name).runInContext(context);
+        vm.runInContext((mode === 'strict' ? '"use strict";\n' : '') + source, context, { filename: file });
+      }
+      passed++;
+    } catch (error) {
+      failures.push([file, `${error?.name}: ${error?.message}`]);
+    }
+  }
+  return { passed, failures };
 }
 
 /**

@@ -25,6 +25,8 @@ Temporal.PlainDate.from('2024-02-10').withCalendar('chinese').monthCode // 'M01'
 - About 24 kB gzip, or 0.2 kB when the app only targets environments with native `Temporal`.
 - Accepts dates created by other Temporal implementations, also in TypeScript.
 
+See the [comparison with other polyfills](docs/comparison.md) in size, conformance and speed.
+
 The [documentation of Temporal](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Temporal) is the documentation of this package.
 
 ## Good to know
@@ -81,6 +83,7 @@ npm run test:types     # the types, as a consumer sees them
 npm run test:bundlers  # the package as published, in Node, Vite, webpack and esbuild
 npm run test262        # official conformance suite, downloaded on first run
 npx playwright-core install webkit && npm run test262:browser -- webkit  # the same suite in a browser
+npm run compare        # size, conformance and speed next to other polyfills
 npm run bench          # speed of the time zone calculations
 ```
 

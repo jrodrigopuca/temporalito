@@ -49,6 +49,7 @@
     "test:bundlers": "node --test test/bundlers.mjs",
     "test262": "node scripts/test262.mjs",
     "test262:browser": "node scripts/test262-browser.mjs",
+    "compare": "node scripts/compare.mjs",
     "bench": "node scripts/bench-timezones.mjs"
   },
   "devDependencies": {
