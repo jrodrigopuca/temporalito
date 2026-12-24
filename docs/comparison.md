@@ -1,6 +1,6 @@
 # Comparison with other polyfills
 
-Measured in December 2026 with `temporalito` after 0.1.0 (see the changelog), `temporal-polyfill` 1.0.9 and `@js-temporal/polyfill` 0.5.1, the latest
+Measured in December 2026 with `temporalito` 0.1.1, `temporal-polyfill` 1.0.9 and `@js-temporal/polyfill` 0.5.1, the latest
 versions then. Repeat it with `npm run build && npm run compare`.
 
 ## Size

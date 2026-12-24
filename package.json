@@ -1,6 +1,6 @@
 {
   "name": "temporalito",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A spec-faithful polyfill for the JavaScript Temporal API, designed for libraries",
   "keywords": [
     "temporal",
