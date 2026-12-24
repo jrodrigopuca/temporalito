@@ -25,16 +25,12 @@ jobs:
       - run: npm run test:bundlers
       - run: npm run test262
   browsers:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { browser: chromium, os: ubuntu-latest }
-          - { browser: firefox, os: ubuntu-latest }
-          # The closest to Safari
-          - { browser: webkit, os: macos-latest }
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
