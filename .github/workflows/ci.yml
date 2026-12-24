@@ -24,6 +24,9 @@ jobs:
       - run: npm run test:types
       - run: npm run test:bundlers
       - run: npm run test262
+      # Runs every example. Node 22 and 24 lack what some of them show.
+      - run: npm run site
+        if: matrix.node == 26
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -18,7 +18,7 @@
     "url": "git+https://github.com/jrodrigopuca/temporalito.git"
   },
   "bugs": "https://github.com/jrodrigopuca/temporalito/issues",
-  "homepage": "https://github.com/jrodrigopuca/temporalito#readme",
+  "homepage": "https://jrodrigopuca.github.io/temporalito/",
   "type": "module",
   "sideEffects": false,
   "engines": {
@@ -50,9 +50,12 @@
     "test262": "node scripts/test262.mjs",
     "test262:browser": "node scripts/test262-browser.mjs",
     "compare": "node scripts/compare.mjs",
+    "site": "node site/build.mjs",
     "bench": "node scripts/bench-timezones.mjs"
   },
   "devDependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@fontsource-variable/martian-mono": "^5.3.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",

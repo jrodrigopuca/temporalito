@@ -27,7 +27,8 @@ Temporal.PlainDate.from('2024-02-10').withCalendar('chinese').monthCode // 'M01'
 
 See the [comparison with other polyfills](docs/comparison.md) in size, conformance and speed.
 
-The [documentation of Temporal](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Temporal) is the documentation of this package.
+The [website](https://jrodrigopuca.github.io/temporalito/) has a reference with examples to edit and run, and a playground that compares
+this package with the native `Temporal` of your browser. The [documentation of Temporal](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Temporal) is the documentation of this package.
 
 ## Good to know
 
@@ -83,6 +84,7 @@ npm run test:types     # the types, as a consumer sees them
 npm run test:bundlers  # the package as published, in Node, Vite, webpack and esbuild
 npm run test262        # official conformance suite, downloaded on first run
 npx playwright-core install webkit && npm run test262:browser -- webkit  # the same suite in a browser
+npm run site           # the website, in site/dist
 npm run compare        # size, conformance and speed next to other polyfills
 npm run bench          # speed of the time zone calculations
 ```
