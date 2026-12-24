@@ -1,6 +1,6 @@
 {
   "name": "temporalito",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "A spec-faithful polyfill for the JavaScript Temporal API, designed for libraries",
   "keywords": [
@@ -26,7 +26,9 @@
     "node": ">=22.12"
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/types.d.ts",
+    "CHANGELOG.md"
   ],
   "exports": {
     ".": {
@@ -42,6 +44,7 @@
   "scripts": {
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc",
+    "prepack": "npm run build",
     "test": "node --test test/*.test.mjs",
     "test:types": "tsc -p test/types",
     "test:bundlers": "node --test test/bundlers.mjs",

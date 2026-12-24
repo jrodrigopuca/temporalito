@@ -1,6 +1,7 @@
 /** app -> third-party library -> temporalito: the app's condition alone must drop the implementation. */
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, execSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -16,8 +17,10 @@ const self = join(root, 'node_modules/temporalito');
 const lib = join(root, 'node_modules/some-lib');
 mkdirSync(self, { recursive: true });
 mkdirSync(lib);
-cpSync('dist', join(self, 'dist'), { recursive: true });
-cpSync('package.json', join(self, 'package.json'));
+// What npm would publish, already built
+execSync(`npm pack --ignore-scripts --silent --pack-destination "${root}"`);
+const tarball = readdirSync(root).find((file) => file.endsWith('.tgz'));
+execFileSync('tar', ['xzf', join(root, tarball), '-C', self, '--strip-components=1']);
 writeFileSync(join(lib, 'package.json'), '{"name":"some-lib","type":"module","exports":"./index.js"}');
 writeFileSync(join(lib, 'index.js'),
   "import { Temporal } from 'temporalito'; export const day = (s) => Temporal.PlainDate.from(s).day;");
@@ -59,3 +62,13 @@ for (const [name, bundle] of Object.entries(bundlers)) {
     t.diagnostic(`${name}: ${size(full)} B -> ${size(native)} B gzip`);
   });
 }
+
+test('the package works in Node, also with require', () => {
+  writeFileSync(join(root, 'app.mjs'), `import { Temporal } from 'temporalito';
+import { Temporal as Ours } from 'temporalito/implementation';
+console.log(Temporal.PlainDate.from('2024-02-29').day, Ours.PlainDate.from('2024-02-29').day);`);
+  writeFileSync(join(root, 'app.cjs'), "console.log(require('temporalito').Temporal.PlainDate.from('2024-02-29').day);");
+  const run = (file) => execFileSync(process.execPath, [join(root, file)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  assert.equal(run('app.mjs'), '29 29');
+  assert.equal(run('app.cjs'), '29');
+});
