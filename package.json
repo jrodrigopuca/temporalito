@@ -1,6 +1,6 @@
 {
   "name": "temporalito",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A spec-faithful polyfill for the JavaScript Temporal API, designed for libraries",
   "keywords": [
     "temporal",
@@ -20,13 +20,17 @@
   "bugs": "https://github.com/jrodrigopuca/temporalito/issues",
   "homepage": "https://jrodrigopuca.github.io/temporalito/",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/global.js",
+    "./dist/native.js"
+  ],
   "engines": {
     "node": ">=22.12"
   },
   "files": [
     "dist/**/*.js",
     "dist/types.d.ts",
+    "global.d.ts",
     "CHANGELOG.md"
   ],
   "exports": {
@@ -38,6 +42,11 @@
     "./implementation": {
       "types": "./dist/types.d.ts",
       "default": "./dist/implementation.js"
+    },
+    "./global": {
+      "types": "./global.d.ts",
+      "temporal-native": "./dist/native.js",
+      "default": "./dist/global.js"
     }
   },
   "scripts": {
