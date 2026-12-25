@@ -8,3 +8,4 @@
 | [0004](0004-one-arithmetic-for-all-calendars.md) | Dates are stored as ISO, and one arithmetic serves every calendar | accepted |
 | [0005](0005-zone-aliases-are-data.md) | The aliases of time zones are data that we ship | accepted |
 | [0006](0006-offsets-are-kept-by-stretches.md) | Offsets come from Intl once per stretch of 6 days | accepted |
+| [0007](0007-a-global-entry-for-apps.md) | Apps can define the global with an entry of its own | accepted |

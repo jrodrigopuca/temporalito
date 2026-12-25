@@ -21,7 +21,7 @@ Temporal.PlainDate.from('2024-02-10').withCalendar('chinese').monthCode // 'M01'
 
 - Uses native `Temporal` when available and its own implementation otherwise.
 - All of `Temporal`, with the 16 calendars of the standard and every time zone that the environment knows.
-- Never modifies globals, and has no dependencies.
+- Never modifies globals, unless an app [asks for it](#for-apps-define-the-global), and has no dependencies.
 - About 24 kB gzip, or 0.2 kB when the app only targets environments with native `Temporal`.
 - Accepts dates created by other Temporal implementations, also in TypeScript.
 
@@ -42,6 +42,28 @@ this package with the native `Temporal` of your browser. The [documentation of T
 
 Keep `temporalito` in `dependencies` and out of your bundle, so that the final app can drop the implementation.
 Avoid `instanceof Temporal.PlainDate` on values you receive: they may come from another implementation. Use `Temporal.PlainDate.from(value)`.
+
+## For apps: define the global
+
+Some libraries read `globalThis.Temporal` and leave the polyfill to the app, like the date picker of `@matekit/react`.
+Import this once, before the code that needs it:
+
+```js
+import 'temporalito/global'
+```
+
+It defines `globalThis.Temporal` only where there is none. To download the implementation only there too, load it on demand:
+
+```js
+if (!('Temporal' in globalThis)) {
+  void import('temporalito/global')
+}
+```
+
+This is asynchronous, so `Temporal` may not be there in the first render. If you need it by then, use the static import, which adds
+about 24 kB gzip for everyone.
+
+It also gives TypeScript 6 or later the types of the global. **Libraries must not import it**: whether there is a global is up to the app.
 
 ## For apps: drop the implementation
 
@@ -89,7 +111,7 @@ npm run compare        # size, conformance and speed next to other polyfills
 npm run bench          # speed of the time zone calculations
 ```
 
-`src/core` is pure date arithmetic, `src/api` the spec-facing classes, and `src/index.ts` and `src/native.ts` the entries. Dependencies only point from entries to API to core.
+`src/core` is pure date arithmetic, `src/api` the spec-facing classes, and `src/index.ts`, `src/native.ts` and `src/global.ts` the entries. Dependencies only point from entries to API to core.
 Design decisions are in [docs/adr](docs/adr/README.md): read them before changing the architecture.
 
 ## License

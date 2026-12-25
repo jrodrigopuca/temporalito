@@ -200,7 +200,7 @@ function home() {
     title: 'temporalito: the Temporal API in every JavaScript engine',
     description: 'A polyfill of the Temporal API for libraries: native where there is one, and a faithful implementation where there is not.',
     body: `<h1>The Temporal API in every JavaScript engine</h1>
-      <p class="lead">Native <code>Temporal</code> where there is one, and an implementation faithful to the standard where there is not. It never touches your globals.</p>
+      <p class="lead">Native <code>Temporal</code> where there is one, and an implementation faithful to the standard where there is not. It leaves your globals alone, unless your app asks for one.</p>
       <section class="picker" aria-labelledby="pick">
         <h2 id="pick">Which pieces do you know?</h2>
         ${stamp(start, { label: false })}
@@ -224,7 +224,7 @@ console.log(meeting.add({ hours: 24 }))`)}
         <pre class="code">npm install temporalito</pre>
         <pre class="code">import { Temporal } from 'temporalito'</pre>
         <dl class="facts">
-          <div><dt>For libraries</dt><dd>It changes no globals and has no dependencies. It accepts the objects of any other Temporal, also in TypeScript.</dd></div>
+          <div><dt>For libraries</dt><dd>The package changes no globals by itself, and has no dependencies. It accepts the objects of any other Temporal, also in TypeScript.</dd></div>
           <div><dt>Complete</dt><dd>All the classes and the 16 calendars, checked with the official tests of the standard in Node, Chromium, Firefox and WebKit.</dd></div>
           <div><dt>Light, and then lighter</dt><dd>About 24 kB. An app that only targets engines with <code>Temporal</code> <a href="${REPOSITORY}#for-apps-drop-the-implementation">leaves it in 0.2 kB</a>, for all its dependencies at once.</dd></div>
         </dl>
